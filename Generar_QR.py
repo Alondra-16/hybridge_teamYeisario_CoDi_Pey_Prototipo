@@ -56,7 +56,7 @@ url = "https://api.pey.mx/codi/qr"
 # Genera un número seguro entre 0 y 9,999,999 ( como random pero más segura, creo)
 num_ref = f"{secrets.randbelow(10_000_000):07d}"
 payload = {
-    "amount": 0.5,
+    "amount": 0.01,
     "concept": f"Order #{num_ref}",
     "expiration": 360,
     "numRef": num_ref,
