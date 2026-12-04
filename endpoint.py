@@ -32,10 +32,11 @@ def guardar_cobros(ruta: Path, registros: dict) -> None:
 
 
 def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
-    if not secreto or not firma_recibida:
+    if not firma_recibida:
         return False
+    firma_limpia = firma_recibida.strip().removeprefix("sha256=")
     esperada = hmac.new(secreto.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(esperada, firma_recibida.strip())
+    return hmac.compare_digest(esperada.lower(), firma_limpia.lower())
 
 
 def marcar_cobro_pagado(
@@ -57,6 +58,27 @@ def marcar_cobro_pagado(
 
     return actualizado
 
+async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
+    """Tarea en segundo plano: verifica con Pey y avisa al backend principal."""
+    headers = {"Authorization": f"Bearer {PEY_API_KEY}"}
+    
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        # 1. Verificación directa contra Pey 
+        resp_pey = await client.get(f"{PEY_BASE_URL}/transaction/{transaction_id}", headers=headers)
+        if resp_pey.status_code != 200:
+            return
+        
+        tx_data = resp_pey.json()
+        if tx_data.get("status") not in ("PAID", "COMPLETED", "SUCCESS"):
+            return
+
+        # 2. Notificar al backend de la app 
+        referencia = order_id or tx_data.get("clientReferenceId")
+        if referencia:
+            await client.patch(
+                f"{BACKEND_URL}/api/orders/{referencia}/confirm-payment",
+                json={"transactionId": transaction_id, "status": "LISTO_PARA_RECOGER"}
+            )
 
 @app.post("/webhooks/pey")
 async def recibir_webhook_pey(
