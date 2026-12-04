@@ -1,64 +1,97 @@
 from datetime import datetime, timezone
-# calculan la firma criptográfica SHA-256 para comprobar que la petición realmente es de quien tiene el secreto:
-import hmac
 import hashlib
-# leen/escriben el archivo JSON y consultan variables de entorno del sistema:
+import hmac
 import json
 import os
-# maneja rutas de archivos de forma limpia en Windows (C:\...) y otros sistemas.
 from pathlib import Path
-# carga las variables de entorno definidas en tu archivo .env hacia el entorno de ejecución:
+
 from dotenv import load_dotenv
-# recibe notificaciones (webhooks) confirmando un pago:
-# crea app web, lee encabezados HTTP (firma), devuelve errores HTTP (400)y accede al cuerpo crudo de la petición.
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
+from pydantic import BaseModel, Field
+import requests
 
+from Generar_QR import crear_cobro_codi
 
-# ----- LAS RUTAS Y SECRETO: -----
-# obtiene la carpeta exacta donde vive este archivo .py y lee el archivo .env de la carpeta del proyecto
+# ---- RUTAS Y VARIABLES DE ENTORNO .ENV ------
 CARPETA_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=CARPETA_DIR / ".env")
+BACKEND_NOTIFY_URL = os.environ.get("BACKEND_NOTIFY_URL", "").strip()  # A dónde avisar cuando se confirme el pago
+WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip() # Clave secreta para verificar que el webhook lo envió Pey
+RUTA_COBROS = CARPETA_DIR / "cobros_qr.json"
 
-# toma el secreto del webhook desde .env. (si aun no lo configuras se ponde vacio -> "")
-WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip()
-RUTA_COBROS = CARPETA_DIR / "cobros_qr.json"  # archivo donde guardas tus cobros.
+
 app = FastAPI()
+class SolicitudCobroCoDi(BaseModel):
+    # Validar los datos que llegan al crear un cobro CoDi
+    amount: float = Field(..., gt=0, description="Monto del cobro CoDi")
+    concept: str | None = Field(default=None, description="Concepto o folio del pedido")
+    pedido_id: str | None = Field(default=None, description="ID del pedido en el backend")
+    expiration: int = Field(default=360, gt=0, description="Vigencia en segundos")
+    generar_png: bool = Field(default=False, description="Guardar codi-qr.png en disco")
 
-# ----- FUNCIONES AUXILIARES DE LECTURA, ESCRITURA Y FIRMA ------
+def notificar_backend_pago(payload: dict) -> None:
+    if not BACKEND_NOTIFY_URL:
+        print("[BACKEND NOTIFY] BACKEND_NOTIFY_URL no configurada, se omite el envío.")
+        return
+
+    # Envía el JSON por POST al backend y lanza excepción si hay error HTTP.
+    try:
+        peticion = requests.post(BACKEND_NOTIFY_URL, json=payload, timeout=10)
+        peticion.raise_for_status()
+        print(f"[BACKEND NOTIFY] Notificado correctamente ({peticion.status_code}): {payload}")
+    except requests.RequestException as error:
+        print(f"[BACKEND NOTIFY] Error al notificar al backend: {error}")
+
+
 def leer_cobros(ruta: Path) -> dict:
+    # si cobros_qr.json no existe o está vacío, devuelve {} vacío.
     if not ruta.exists():
-        return {}    # Si cobros_qr.json no existe, devuelve {} sin tronar.
+        return {}
+    # si tiene contenido, lo convierte de JSON a diccionario de Python.
     contenido = ruta.read_text(encoding="utf-8").strip()
-    return json.loads(contenido) if contenido else {}  #convierte el contenido (si hay) de JSON a dicc. Python.
+    return json.loads(contenido) if contenido else {}
 
 
 def guardar_cobros(ruta: Path, registros: dict) -> None:
-    # Convierte el diccionario 'registros' a JSON. Lo escribe en cobros_qr.json
+    # Guarda los cambios con sangría (indent=2) y conserva caracteres en español.
     ruta.write_text(
         json.dumps(registros, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
 
-def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
-    if not secreto or not firma_recibida:  # Calcula el HMAC-SHA256 usando secreto (bytes)
-        return False
-    # raw_body -> los bytes exactos que llegaron en la petición, antes de pasar a JSON (hexadecimal)
-    esperada = hmac.new(secreto.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(esperada, firma_recibida.strip()) #compara firmas y evita ataques de tiempo
+#toma el valor de x-pey-signature o webhook-signature y extrae el código final aunque venga con prefijos como v1
+def extraer_firma_hmac(valor_header: str | None) -> str | None:
+    if not valor_header:
+        return None
+    limpio = valor_header.strip()
+    # Si viene como "v1=abc123..." o "t=...,v1=abc123...", toma el último segmento tras '='
+    if "=" in limpio:
+        candidato = limpio.split(",")[-1].split("=")[-1].strip()
+        return candidato or None
+    return limpio
 
-# :dict (type hint) indica que esta variable debe ser un diccionario de Python.
-# -> list[str] Es una anotación de retorno. Indica que la función devolverá una lista con str
+def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
+    firma_limpia = extraer_firma_hmac(firma_recibida)
+    if not secreto or not firma_limpia:
+        return False
+    # calcula el hash HMAC-SHA256 del cuerpo crudo (raw_body) usando PEY_WEBHOOK_SECRET
+    esperada = hmac.new(secreto.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    # lo compara con hmac.compare_digest para evitar ataques de temporización.
+    return hmac.compare_digest(esperada, firma_limpia)
+
+
 def marcar_cobro_pagado(
     registros: dict,
     cobro_id: str | None = None,
     num_ref: str | None = None,
 ) -> list[str]:
+    # Revisa si el cobro existe en 'registros' por su clave (cobro_id) o su referencia (num_ref - 7 dígitos).
     claves_actualizadas: list[str] = []
     ahora_iso = datetime.now(timezone.utc).isoformat()
 
-# si viene cobro_id y str(cobro_id) existe como llave en registros
     if cobro_id and str(cobro_id) in registros:
         item = registros[str(cobro_id)]
+        # Solo cambia el estado a "pagado" y guarda "pagado_en" si aún no está pagado.
         if item.get("estado") != "pagado":
             item["estado"] = "pagado"
             item["pagado_en"] = ahora_iso
@@ -66,6 +99,7 @@ def marcar_cobro_pagado(
 
     if num_ref:
         for clave, item in registros.items():
+            # Si ya estaba pagado, no cumple la condición y no se agrega a claves_actualizadas.
             if str(item.get("numRef")) == str(num_ref) and item.get("estado") != "pagado":
                 item["estado"] = "pagado"
                 item["pagado_en"] = ahora_iso
@@ -79,35 +113,75 @@ async def ejecutar_accion_en_vivo(claves_cobro: list[str], tx_id: str | None = N
     registros = leer_cobros(RUTA_COBROS)
     cambio_en_disco = False
 
+    # Lee cobros_qr.json y por cada cobro confirmado pone "activado": True, "activado_en" y "transactionId" (si viene).
     for clave in claves_cobro:
         if clave in registros:
-            registros[clave]["activado"] = True
-            registros[clave]["activado_en"] = datetime.now(timezone.utc).isoformat()
+            item = registros[clave]
+            item["activado"] = True
+            item["activado_en"] = datetime.now(timezone.utc).isoformat()
             if tx_id:
-                registros[clave]["transactionId"] = tx_id
+                item["transactionId"] = tx_id
             cambio_en_disco = True
+
+            # Toma pedido_id desde metadata y llama a notificar_backend_pago con las claves antes de guardarlo en disco
+            pedido_id = (item.get("metadata") or {}).get("pedido_id")
+            payload_backend = {
+                "pedido_id": pedido_id,
+                "cobro_id": clave,
+                "numRef": item.get("numRef"),
+                "transactionId": tx_id,
+                "amount": item.get("amount"),
+                "estado": item.get("estado"),
+            }
+            notificar_backend_pago(payload_backend)
+
             print(
-                f"[ACCION EN VIVO] Cobro {clave} (numRef={registros[clave].get('numRef')}) "
+                f"[ACCION EN VIVO] Cobro {clave} (numRef={item.get('numRef')}) "
                 f"activado al instante."
             )
 
     if cambio_en_disco:
         guardar_cobros(RUTA_COBROS, registros)
+
+#Llama a crear_cobro_codi (Generar_QR.py) con datos validados y devuelve 201
+@app.post("/pagos/codi/crear", status_code=201)
+def endpoint_crear_cobro_codi(datos: SolicitudCobroCoDi):
+    # Si hay error de validación (ValueError), error HTTP de Pey o fallo de red, lo traduce a un HTTPException limpio.
+    try:
+        return crear_cobro_codi(
+            monto=datos.amount,
+            concepto=datos.concept,
+            pedido_id=datos.pedido_id,
+            expiracion=datos.expiration,
+            generar_png=datos.generar_png,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except requests.exceptions.HTTPError as exc:
+        status_code = exc.response.status_code if exc.response is not None else 502
+        detalle = exc.response.text if exc.response is not None else str(exc)
+        raise HTTPException(status_code=status_code, detail=f"Error de Pey API: {detalle}")
+    except requests.exceptions.RequestException as exc:
+        raise HTTPException(status_code=502, detail=f"Fallo de conexión con Pey API: {exc}")
+
+
 @app.post("/webhooks/pey")
 async def recibir_webhook_pey(
-        request: Request,
-        background_tasks: BackgroundTasks,
-        x_pey_signature: str | None = Header(default=None),
+    request: Request,
+    background_tasks: BackgroundTasks,
+    x_pey_signature: str | None = Header(default=None),
+    webhook_signature: str | None = Header(default=None),
 ):
+    #Lee el cuerpo crudo y rechaza cuerpos vacíos (400) o firmas inválidas (401) mientras PEY_WEBHOOK_SECRET este activo.
     raw_body = await request.body()
 
     if not raw_body.strip():
         raise HTTPException(status_code=400, detail="Cuerpo de petición vacío")
 
-    # Solo exige firma si configuraste PEY_WEBHOOK_SECRET en .env, así no bloquea pruebas locales vacías
-    if WEBHOOK_SECRET and not firma_valida(raw_body, x_pey_signature, WEBHOOK_SECRET):
+    firma_header = x_pey_signature or webhook_signature
+    if WEBHOOK_SECRET and not firma_valida(raw_body, firma_header, WEBHOOK_SECRET):
         raise HTTPException(status_code=401, detail="Firma de webhook inválida")
-
+    # Devuelve 400 si el cuerpo no es JSON válido
     try:
         evento = json.loads(raw_body.decode("utf-8"))
     except json.JSONDecodeError:
@@ -123,7 +197,6 @@ async def recibir_webhook_pey(
         "codi.pn.payment_received",
     }
 
-    # Si viene un nombre de evento explícito y no es de pago, responde 200 sin alterar cobros
     if tipo_evento and tipo_evento not in eventos_validos:
         return {"recibido": True, "actualizado": False, "motivo": "Evento ignorado"}
 
@@ -131,22 +204,26 @@ async def recibir_webhook_pey(
     if estado and estado not in {"PAID", "COMPLETED", "APPROVED", "PAGADO"}:
         return {"recibido": True, "actualizado": False, "motivo": f"Estado {estado} no pagado"}
 
+    # Obtiene codiQrId o id, num_ref y transactionId
     cobro_id = data.get("codiQrId") or data.get("id")
     num_ref = data.get("numRef")
     tx_id = data.get("transactionId") or cobro_id
-
     registros = leer_cobros(RUTA_COBROS)
     claves_actualizadas = marcar_cobro_pagado(
         registros,
         cobro_id=cobro_id,
         num_ref=num_ref,
     )
-
+    # Guarda el JSON si hubo cambios y programa ejecutar_accion_en_vivo en segundo plano
     if claves_actualizadas:
         guardar_cobros(RUTA_COBROS, registros)
-        background_tasks.add_task(ejecutar_accion_en_vivo, claves_actualizadas, str(tx_id) if tx_id else None)
+        background_tasks.add_task(
+            ejecutar_accion_en_vivo,
+            claves_actualizadas,
+            str(tx_id) if tx_id else None,
+        )
 
-    return {
+    return{
         "recibido": True,
         "actualizado": bool(claves_actualizadas),
         "cobros_actualizados": claves_actualizadas,

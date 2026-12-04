@@ -1,137 +1,141 @@
-import os  # Lee variables de entorno del sistema operativo.
-from pathlib import Path  #Maneja rutas de archivos y carpetas de forma limpia entre sistemas operativos.
-from dotenv import load_dotenv #Carga variables desde un archivo .env hacia el entorno del programa.
-import qrcode #Genera imágenes de códigos QR a partir de texto o datos.
-import requests #Envía peticiones HTTP a APIs externas .(reemplaza libreria http client de documentacion de pey)
-import secrets # como libreria random, para generar un numRef seguro de 7 dígitos aleatorios
-import json # Who is Json?? AJAJAJJA
+import json
+import os
+from pathlib import Path
+import secrets
+from dotenv import load_dotenv
+import qrcode
+import requests
 
-# función para registrar los cobros en un archivo json (cobros_qr.json)
-def registrar_cobro(
-        cobro_id: str,
-        num_ref: str,
-        monto: int | float,
-        concepto: str,
-        qr_string: str,
-        metadata: dict | None = None,
-) -> Path:
-    ruta_cobros = Path(__file__).resolve().parent / "cobros_qr.json"
+# Rutas base del proyecto y endpoint de Pey para generar el QR de CoDi
+CARPETA_DIR = Path(__file__).resolve().parent
+RUTA_COBROS = CARPETA_DIR / "cobros_qr.json"
+RUTA_QR_PNG = CARPETA_DIR / "codi-qr.png"
+URL_PEY_CODI_QR = "https://api.pey.mx/codi/qr"
 
-    if ruta_cobros.exists():
-        contenido = ruta_cobros.read_text(encoding="utf-8").strip()
-        registros = json.loads(contenido) if contenido else {}
-    else:
-        registros = {}
 
-    registros[cobro_id] = {
-        "numRef": num_ref,
-        "amount": monto,
-        "concept": concepto,
-        "estado": "pendiente",
-        "qrString": qr_string,
-        "metadata": metadata or {},
-    }
+def leer_cobros(ruta: Path = RUTA_COBROS) -> dict:
+    # Si todavía no existe el JSON o está vacío, regreso un diccionario vacío
+    if not ruta.exists():
+        return {}
+    contenido = ruta.read_text(encoding="utf-8").strip()
+    return json.loads(contenido) if contenido else {}
 
-    ruta_cobros.write_text(
+
+def guardar_cobros(ruta: Path, registros: dict) -> None:
+    # Guardo el JSON formateado
+    ruta.write_text(
         json.dumps(registros, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
-    return ruta_cobros
-
-# Cargar variables de entorno desde el .env
-env_path = Path(__file__).resolve().parent / ".env"
-load_dotenv(dotenv_path=env_path)
-
-# Obtiene la API key de la variable de entorno que creé "PEY_API_KEY"
-api_key = os.environ.get("PEY_API_KEY", "").strip()
-print("Llave cargada:", bool(api_key))
-
-# Si no pudo acceder a la api_key
-if not api_key:
-    raise ValueError("No se encontró PEY_API_KEY en el archivo .env")
-
-# Configurar la petición HTTP a Pey con una url
-url = "https://api.pey.mx/codi/qr"
-
-# Genera un número seguro entre 0 y 9,999,999 ( como random pero más segura, creo)
-num_ref = f"{secrets.randbelow(10_000_000):07d}"
-payload = {
-    "amount": 0.01,
-    "concept": f"Order #{num_ref}",
-    "expiration": 360,
-    "numRef": num_ref,
-}
-
-# Petición que se envia para indicar al servidor qué formato de datos envías, qué respuesta esperas
-# y quién eres. Dentro de un diccionario en vez de un json para que se vea más limpio el código
-headers = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-    # Envía tu credencial de acceso (tu API de pey)
-    "Authorization": f"Bearer {api_key}",
-}
-print(payload["numRef"])
-
-#Enviar petición HTTP. Leer la respuesta y usar try/except para distintos escenarios
-try:
-    respuesta_http = requests.post(url, headers=headers, json=payload, timeout=15)
-    print("Código de estado:", respuesta_http.status_code)
-    print("Respuesta API:", respuesta_http.text)
-    # revisa el código de estado HTTP de la respuesta (200,401,500,...)
-    # y lanza una excepción (HTTPError) que detiene el programa si la petición falló.
-    respuesta_http.raise_for_status()
-
-except requests.exceptions.HTTPError as err:
-    print("Error HTTP de la API:", err)
-except requests.exceptions.Timeout:
-    print("La petición tardó más del tiempo límite.")
-except requests.exceptions.RequestException as err:
-    print("Error de conexión o de solicitud:", err)
-else:
-    datos_de_solicitud = respuesta_http.json()
-    print("Petición correcta:", datos_de_solicitud)
-    qr_string = datos_de_solicitud.get("qrString")
-
-    # Validar por si no te da el QR
-    if not qr_string:
-        raise KeyError(f"No se encontró 'qrString' en la respuesta: {datos_de_solicitud}")
-    else:
-        cobro_id = datos_de_solicitud.get("id")
-        if not cobro_id:
-            raise KeyError(f"No se encontró 'id' en la respuesta: {datos_de_solicitud}")
 
 
-        # guarda cada cobro realizado en el archivo cobros_qr.json
-        ruta_registro = registrar_cobro(
-            cobro_id=str(cobro_id),
-            num_ref=payload["numRef"],
-            monto=payload["amount"],
-            concepto=payload["concept"],
-            qr_string=qr_string,
-            metadata=payload.get("metadata"),
+def guardar_imagen_qr(qr_string: str, ruta_salida: Path = RUTA_QR_PNG) -> Path:
+    # Armo el QR con la cadena qrString que regresa Pey
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=10,
+        border=4,
+    )
+    qr.add_data(qr_string)
+    qr.make(fit=True)
+    imagen_qr = qr.make_image(fill_color="black", back_color="white")
+    imagen_qr.save(ruta_salida)
+    return ruta_salida
+
+
+def crear_cobro_codi(
+    monto: float,
+    concepto: str | None = None,
+    api_key: str | None = None,
+    pedido_id: str | None = None,
+    expiracion: int = 360,
+    generar_png: bool = True,
+) -> dict:
+    # Uso la PEY_API_KEY de mi variable de entorno .env
+    load_dotenv(dotenv_path=CARPETA_DIR / ".env")
+    clave = (api_key or os.environ.get("PEY_API_KEY", "")).strip()
+    if not clave:
+        raise ValueError("No se encontró PEY_API_KEY en el entorno ni en el archivo .env")
+
+    # CoDi pide referencia numérica de 7 dígitos, uso librería secrets para que no se repita
+    num_ref = f"{secrets.randbelow(10_000_000):07d}"
+    concepto_final = concepto or f"Order #{num_ref}"
+
+    payload = {
+        "amount": monto,
+        "concept": concepto_final,
+        "expiration": expiracion,
+        "numRef": num_ref,
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Bearer {clave}",
+    }
+
+    # Mando la petición a Pey y separo los errores 'comunes' para ver qué falló
+    try:
+        respuesta = requests.post(
+            URL_PEY_CODI_QR,
+            headers=headers,
+            json=payload,
+            timeout=15,
         )
-        print(f"Cobro registrado en: {ruta_registro}")
+        respuesta.raise_for_status()
+    except requests.exceptions.HTTPError as err:
+        print("Error HTTP de la API:", err)
+        raise
+    except requests.exceptions.Timeout:
+        print("La petición tardó más del tiempo límite.")
+        raise
+    except requests.exceptions.RequestException as err:
+        print("Error de conexión o de solicitud:", err)
+        raise
 
-        # Genera el QR y lo guarda en el archivo (codi-qr.png) en la misma carpeta (CoDi Hackaton binarioyeison )
-        qr = qrcode.QRCode(
-            version=None,
-            error_correction=qrcode.constants.ERROR_CORRECT_M,
-            box_size=10,
-            border=4,
-        )
+    # Convierto la respuesta de Pey a JSON y verifico que traiga lo necesario
+    try:
+        datos = respuesta.json()
+    except ValueError as err:
+        raise ValueError(f"La respuesta de Pey no es un JSON válido: {respuesta.text}") from err
 
-        #Carga el contenido del QR y ajusta el tamaño (fit=True) para que quepa el texto.
-        qr.add_data(qr_string)
-        qr.make(fit=True)
+    qr_string = datos.get("qrString")
+    cobro_id = datos.get("id")
 
-        # Usa libreria Path para obtener la ruta absoluta del script actual (__file__),
-        # sube a su carpeta contenedora (.parent) y une el nombre "codi-qr.png".
-        ruta_de_salida = Path(__file__).resolve().parent / "codi-qr.png"
+    if not qr_string or not cobro_id:
+        raise ValueError(f"Respuesta incompleta de Pey: {datos}")
 
-        #Genera la imagen en blanco y negro (con Pillow/PIL) y la escribe en disco dentro de output_path.
-        imagen_qr = qr.make_image(fill_color="black", back_color="white")
-        imagen_qr.save(ruta_de_salida)
+    cobro_id_str = str(cobro_id)
+    metadata = {"pedido_id": pedido_id} if pedido_id else {}
 
-        print(f"QR guardado en: {ruta_de_salida}")
+    # Guarda el cobro como 'pendiente' para que luego el webhook me lo cambie a 'pagado'
+    registros = leer_cobros(RUTA_COBROS)
+    registros[cobro_id_str] = {
+        "numRef": num_ref,
+        "amount": monto,
+        "concept": concepto_final,
+        "estado": "pendiente",
+        "qrString": qr_string,
+        "metadata": metadata,
+    }
+    guardar_cobros(RUTA_COBROS, registros)
+
+    # Genero el PNG si lo pide (desde el endpoint tiene predeterminado False)
+    ruta_qr = guardar_imagen_qr(qr_string, RUTA_QR_PNG) if generar_png else None
+
+    return {
+        "cobro_id": cobro_id_str,
+        "numRef": num_ref,
+        "amount": monto,
+        "concept": concepto_final,
+        "estado": "pendiente",
+        "pedido_id": pedido_id,
+        "qrString": qr_string,
+        "qr_image_path": str(ruta_qr) if ruta_qr else None,
+    }
 
 
+if __name__ == "__main__":
+    # Prueba rápida ejecutando el archivo directo en terminal
+    resultado = crear_cobro_codi(monto=0.01, generar_png=True)
+    print("Cobro creado:", json.dumps(resultado, indent=2, ensure_ascii=False))
