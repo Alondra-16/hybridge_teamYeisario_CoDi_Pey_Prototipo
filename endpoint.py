@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import httpx
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
@@ -15,8 +15,8 @@ PEY_API_KEY = os.environ.get("PEY_API_KEY", "").strip() #llave de autenticación
 PEY_BASE_URL = os.environ.get("PEY_BASE_URL", "https://api.pey.com.mx").strip() #URL base del API de Pey
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000").strip() #URL base de nuestro backend  
 
-app = FastAPI()
 
+router = APIRouter(tags=["Webhooks"])
 
 def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
     if not firma_recibida:
@@ -48,7 +48,7 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
                 json={"transactionId": transaction_id, "status": "LISTO_PARA_RECOGER"}
             )
 
-@app.post("/webhooks/pey")
+@router.post("/webhooks/pey")
 async def recibir_webhook_pey(
     request: Request,
     background_tasks: BackgroundTasks,
