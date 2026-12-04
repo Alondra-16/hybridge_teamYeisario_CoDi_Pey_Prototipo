@@ -9,8 +9,10 @@ from fastapi import FastAPI, Header, HTTPException, Request
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
 
-WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip()
-RUTA_COBROS = BASE_DIR / "cobros_qr.json"
+WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip() #Clave exclusivamente entre el Pey y el servidor para verificar que las notificaciones entrantes
+PEY_API_KEY = os.environ.get("PEY_API_KEY", "").strip() #llave de autenticación para hacer peticiones salientes hacia Pey.
+PEY_BASE_URL = os.environ.get("PEY_BASE_URL", "https://api.pey.com.mx").strip() #URL base del API de Pey
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000").strip() #URL base de nuestro backend  
 
 app = FastAPI()
 
