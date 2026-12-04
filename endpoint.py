@@ -17,20 +17,6 @@ BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000").strip() #UR
 app = FastAPI()
 
 
-def leer_cobros(ruta: Path) -> dict:
-    if not ruta.exists():
-        return {}
-    contenido = ruta.read_text(encoding="utf-8").strip()
-    return json.loads(contenido) if contenido else {}
-
-
-def guardar_cobros(ruta: Path, registros: dict) -> None:
-    ruta.write_text(
-        json.dumps(registros, indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
-
-
 def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
     if not firma_recibida:
         return False
@@ -38,25 +24,6 @@ def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> b
     esperada = hmac.new(secreto.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(esperada.lower(), firma_limpia.lower())
 
-
-def marcar_cobro_pagado(
-    registros: dict,
-    cobro_id: str | None = None,
-    num_ref: str | None = None,
-) -> bool:
-    actualizado = False
-
-    if cobro_id and str(cobro_id) in registros:
-        registros[str(cobro_id)]["estado"] = "pagado"
-        actualizado = True
-
-    if num_ref:
-        for item in registros.values():
-            if str(item.get("numRef")) == str(num_ref):
-                item["estado"] = "pagado"
-                actualizado = True
-
-    return actualizado
 
 async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
     """Tarea en segundo plano: verifica con Pey y avisa al backend principal."""
