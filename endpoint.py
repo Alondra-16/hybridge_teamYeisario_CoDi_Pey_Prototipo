@@ -1,10 +1,11 @@
-import hmac
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
+import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
@@ -50,28 +51,45 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
 @app.post("/webhooks/pey")
 async def recibir_webhook_pey(
     request: Request,
+    background_tasks: BackgroundTasks,
     x_pey_signature: str | None = Header(default=None),
 ):
+    # Valida la configuración y la firma.
+    if not WEBHOOK_SECRET:
+        raise HTTPException(status_code=500, detail="Falta configurar PEY_WEBHOOK_SECRET")
+
     raw_body = await request.body()
 
-    if WEBHOOK_SECRET and not firma_valida(raw_body, x_pey_signature, WEBHOOK_SECRET):
-        raise HTTPException(status_code=401, detail="Firma de webhook inválida")
+    if not firma_valida(raw_body, x_pey_signature, WEBHOOK_SECRET):
+        raise HTTPException(status_code=401, detail="Firma inválida")
 
-    if not raw_body.strip():
-        raise HTTPException(status_code=400, detail="Cuerpo de petición vacío")
+    #Parsea el JSON de forma segura
+    try:
+        evento = json.loads(raw_body.decode("utf-8"))
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="JSON malformado")
 
-    evento = json.loads(raw_body.decode("utf-8"))
-    print("Evento recibido:", evento)
+    #Filtra el tipo de evento
+    tipo_evento = evento.get("event") or evento.get("type")
+    eventos_validos = {
+        "payment_link.status_updated",
+        "codi.qr.payment_received",
+        "codi.pn.payment_received",
+    }
 
-    # Ajusta estas claves según la estructura exacta del payload que envíe Pey
+    # Ignora eventos que no sean de pago recibido pero responder 200 OK
+    if tipo_evento not in eventos_validos:
+        return {"recibido": True, "procesado": False, "motivo": "Evento ignorado"}
+
     data = evento.get("data", evento)
-    cobro_id = data.get("codiQrId") or data.get("id")
-    num_ref = data.get("numRef")
+    estado = str(data.get("status", "")).upper()
+    #Extrae identificadores y estado
+    if estado in ("PAID", "COMPLETED", "APPROVED", ""):
+        tx_id = data.get("transactionId") or data.get("codiQrId") or data.get("id")
+        order_id = data.get("clientReferenceId") or data.get("orderId") or data.get("metadata", {}).get("orderId")
 
-    registros = leer_cobros(RUTA_COBROS)
-    actualizado = marcar_cobro_pagado(registros, cobro_id=cobro_id, num_ref=num_ref)
+        if tx_id:
+            # Ejecuta la verificación HTTP y sincronización sin retrasar el 200 OK a Pey
+            background_tasks.add_task(procesar_pago_confirmado, str(tx_id), order_id)
 
-    if actualizado:
-        guardar_cobros(RUTA_COBROS, registros)
-
-    return {"recibido": True, "actualizado": actualizado}
+    return {"recibido": True, "procesado": True}
