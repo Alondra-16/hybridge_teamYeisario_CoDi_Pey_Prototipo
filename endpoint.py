@@ -15,11 +15,49 @@ from Generar_QR import crear_cobro_codi
 # ---- RUTAS Y VARIABLES DE ENTORNO .ENV ------
 CARPETA_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=CARPETA_DIR / ".env")
+
 BACKEND_NOTIFY_URL = os.environ.get("BACKEND_NOTIFY_URL", "").strip()  # A dónde avisar cuando se confirme el pago
+BACKEND_NOTIFY_TOKEN = os.environ.get("BACKEND_NOTIFY_TOKEN", "").strip()  # Token opcional para autorizar la llamada al backend.
+RUTA_NOTIF_PENDIENTES = CARPETA_DIR / "notificaciones_pendientes.json"
 WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip() # Clave secreta para verificar que el webhook lo envió Pey
+
 RUTA_COBROS = CARPETA_DIR / "cobros_qr.json"
 
+def guardar_notificacion_pendiente(payload: dict) -> None:
+    pendientes = leer_cobros(RUTA_NOTIF_PENDIENTES)
+    clave = str(payload.get("cobro_id") or payload.get("numRef") or datetime.now(timezone.utc).timestamp())
+    pendientes[clave] = {
+        "payload": payload,
+        "guardado_en": datetime.now(timezone.utc).isoformat(),
+    }
+    guardar_cobros(RUTA_NOTIF_PENDIENTES, pendientes)
 
+
+def notificar_backend_pago(payload: dict) -> None:
+    if not BACKEND_NOTIFY_URL:
+        print("[BACKEND NOTIFY] BACKEND_NOTIFY_URL no configurada; se guarda como pendiente.")
+        guardar_notificacion_pendiente(payload)
+        return
+
+    headers = {"Content-Type": "application/json"}
+    if BACKEND_NOTIFY_TOKEN:
+        headers["Authorization"] = f"Bearer {BACKEND_NOTIFY_TOKEN}"
+
+    for intento in range(2):
+        try:
+            resp = requests.post(
+                BACKEND_NOTIFY_URL,
+                json=payload,
+                headers=headers,
+                timeout=10,
+            )
+            resp.raise_for_status()
+            print(f"[BACKEND NOTIFY] Notificado correctamente ({resp.status_code}): {payload}")
+            return
+        except requests.RequestException as err:
+            print(f"[BACKEND NOTIFY] Intento {intento + 1} fallido: {err}")
+
+    guardar_notificacion_pendiente(payload)
 app = FastAPI()
 class SolicitudCobroCoDi(BaseModel):
     # Validar los datos que llegan al crear un cobro CoDi
@@ -28,20 +66,6 @@ class SolicitudCobroCoDi(BaseModel):
     pedido_id: str | None = Field(default=None, description="ID del pedido en el backend")
     expiration: int = Field(default=360, gt=0, description="Vigencia en segundos")
     generar_png: bool = Field(default=False, description="Guardar codi-qr.png en disco")
-
-def notificar_backend_pago(payload: dict) -> None:
-    if not BACKEND_NOTIFY_URL:
-        print("[BACKEND NOTIFY] BACKEND_NOTIFY_URL no configurada, se omite el envío.")
-        return
-
-    # Envía el JSON por POST al backend y lanza excepción si hay error HTTP.
-    try:
-        peticion = requests.post(BACKEND_NOTIFY_URL, json=payload, timeout=10)
-        peticion.raise_for_status()
-        print(f"[BACKEND NOTIFY] Notificado correctamente ({peticion.status_code}): {payload}")
-    except requests.RequestException as error:
-        print(f"[BACKEND NOTIFY] Error al notificar al backend: {error}")
-
 
 def leer_cobros(ruta: Path) -> dict:
     # si cobros_qr.json no existe o está vacío, devuelve {} vacío.
