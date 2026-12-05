@@ -140,7 +140,7 @@ def registrar_cobro_externo(
     num_ref: str,
     monto: float,
     concepto: str,
-    pedido_id: str | None = None,
+    pedido_id: int | str | None = None,
     metodo: str = "CODI_QR",
 ) -> None:
     registros = leer_cobros(RUTA_COBROS)

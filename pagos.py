@@ -13,15 +13,19 @@ PEY_BASE_URL = os.environ.get("PEY_BASE_URL", "https://api.pey.mx").strip()
 router = APIRouter(prefix="/pagos", tags=["Pagos Pey"])
 
 #Modelos de entrada (Validación con Pydantic)
-
+# Acepta int, str, None (como en la DB) en order_id y pedido_id, mantiene numRef de 7 dígitos intacto para Pey
 class SolicitudCobroBase(BaseModel):
-    order_id: str | None = Field(default=None, description="ID del pedido en el backend")
-    pedido_id: str | None = Field(default=None, description="Alias compatible para pedido_id")
+    order_id: int | str | None = Field(default=None, description="ID del pedido en el backend")
+    pedido_id: int | str | None = Field(default=None, description="Alias compatible para pedido_id")
     monto: float = Field(..., gt=0, description="Monto a cobrar en MXN")
     concepto: str = Field(..., max_length=40, description="Concepto visible para el usuario")
 
-    def obtener_pedido_id(self) -> str | None:
-        return self.pedido_id or self.order_id
+    def obtener_pedido_id(self) -> int | str | None:
+        val = self.pedido_id if self.pedido_id is not None else self.order_id
+        if val is None:
+            return None
+        return int(val) if str(val).isdigit() else str(val)
+
 
 class SolicitudCobroPush(SolicitudCobroBase):
     telefono: str = Field(
