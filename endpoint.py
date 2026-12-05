@@ -63,7 +63,7 @@ def leer_cobros(ruta: Path) -> dict:
     if not ruta.exists():
         return {}
     # si tiene contenido, lo convierte de JSON a diccionario de Python.
-    contenido = ruta.read_text(encoding="utf-8").strip()
+    contenido = ruta.read_text(encoding="utf-8-sig").strip()
     return json.loads(contenido) if contenido else {}
 
 
@@ -71,7 +71,7 @@ def guardar_cobros(ruta: Path, registros: dict) -> None:
     # Guarda los cambios con sangría (indent=2) y conserva caracteres en español.
     ruta.write_text(
         json.dumps(registros, indent=2, ensure_ascii=False),
-        encoding="utf-8",
+        encoding="utf-8-sig",
     )
 
 #toma el valor de x-pey-signature o webhook-signature y extrae el código final aunque venga con prefijos como v1

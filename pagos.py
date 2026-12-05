@@ -88,7 +88,7 @@ async def crear_cobro_push(datos: SolicitudCobroPush):
         "phoneNumber": datos.telefono,
         "expiration": 360,
         "numRef": num_ref,
-        "metadata": {"orderId": id_pedido, "pedido_id": id_pedido} if id_pedido else {},
+        "metadata": {"orderId": id_pedido, "pedido_id": id_pedido} if id_pedido is not None else{},
     }
 
     data_pey = await enviar_peticion_pey("/codi/pn", payload)

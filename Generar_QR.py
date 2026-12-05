@@ -18,7 +18,7 @@ def leer_cobros(ruta: Path = RUTA_COBROS) -> dict:
     # Si todavía no existe el JSON o está vacío, regreso un diccionario vacío
     if not ruta.exists():
         return {}
-    contenido = ruta.read_text(encoding="utf-8").strip()
+    contenido = ruta.read_text(encoding="utf-8-sig").strip()
     return json.loads(contenido) if contenido else {}
 
 
@@ -26,7 +26,7 @@ def guardar_cobros(ruta: Path, registros: dict) -> None:
     # Guardo el JSON formateado
     ruta.write_text(
         json.dumps(registros, indent=2, ensure_ascii=False),
-        encoding="utf-8",
+        encoding="utf-8-sig",
     )
 
 
@@ -107,7 +107,7 @@ def crear_cobro_codi(
         raise ValueError(f"Respuesta incompleta de Pey: {datos}")
 
     cobro_id_str = str(cobro_id)
-    metadata = {"pedido_id": pedido_id} if pedido_id else {}
+    metadata = {"pedido_id": pedido_id}  if pedido_id is not None else {},
 
     # Guarda el cobro como 'pendiente' para que luego el webhook me lo cambie a 'pagado'
     registros = leer_cobros(RUTA_COBROS)
@@ -150,7 +150,7 @@ def registrar_cobro_externo(
         "concept": concepto,
         "metodo": metodo,
         "estado": "pendiente",
-        "metadata": {"pedido_id": pedido_id} if pedido_id else {},
+        "metadata": {"pedido_id": pedido_id}if pedido_id is not None else {},
     }
     guardar_cobros(RUTA_COBROS, registros)
 
