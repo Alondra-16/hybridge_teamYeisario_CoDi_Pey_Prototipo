@@ -52,3 +52,36 @@ async def listar_establecimientos():
         return [dict(fila) for fila in filas]
     finally:
         await conn.close()
+
+# Registrar un nuevo establecimiento 
+
+@router.post("/", status_code=201)
+async def crear_establecimiento(datos: EstablecimientoCrear):
+    conn = await get_db_connection()
+    try:
+        # Verifica que el usuario exista y sea comerciante antes de insertar
+        usuario = await conn.fetchrow(
+            "SELECT rol FROM usuarios WHERE id = $1;",
+            datos.usuario_id,
+        )
+        if not usuario:
+            raise HTTPException(status_code=404, detail="El usuario_id no existe")
+        if usuario["rol"] != "comerciante":
+            raise HTTPException(status_code=403, detail="Solo usuarios con rol 'comerciante' pueden crear establecimientos")
+
+        nuevo = await conn.fetchrow(
+            """
+            INSERT INTO establecimientos (usuario_id, nombre, direccion, telefono, lat, lng)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, usuario_id, nombre, direccion, telefono, lat, lng, activo, creado_en;
+            """,
+            datos.usuario_id,
+            datos.nombre,
+            datos.direccion,
+            datos.telefono,
+            datos.lat,
+            datos.lng,
+        )
+        return dict(nuevo)
+    finally:
+        await conn.close()
