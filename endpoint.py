@@ -4,13 +4,9 @@ import hmac
 import json
 import os
 from pathlib import Path
-
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
-from pydantic import BaseModel, Field
 import requests
-
-from Generar_QR import crear_cobro_codi
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 
 # ---- RUTAS Y VARIABLES DE ENTORNO .ENV ------
 CARPETA_DIR = Path(__file__).resolve().parent
@@ -22,6 +18,7 @@ RUTA_NOTIF_PENDIENTES = CARPETA_DIR / "notificaciones_pendientes.json"
 WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip() # Clave secreta para verificar que el webhook lo envió Pey
 
 RUTA_COBROS = CARPETA_DIR / "cobros_qr.json"
+router = APIRouter(tags=["Webhooks"])
 
 def guardar_notificacion_pendiente(payload: dict) -> None:
     pendientes = leer_cobros(RUTA_NOTIF_PENDIENTES)
@@ -58,14 +55,6 @@ def notificar_backend_pago(payload: dict) -> None:
             print(f"[BACKEND NOTIFY] Intento {intento + 1} fallido: {err}")
 
     guardar_notificacion_pendiente(payload)
-app = FastAPI()
-class SolicitudCobroCoDi(BaseModel):
-    # Validar los datos que llegan al crear un cobro CoDi
-    amount: float = Field(..., gt=0, description="Monto del cobro CoDi")
-    concept: str | None = Field(default=None, description="Concepto o folio del pedido")
-    pedido_id: str | None = Field(default=None, description="ID del pedido en el backend")
-    expiration: int = Field(default=360, gt=0, description="Vigencia en segundos")
-    generar_png: bool = Field(default=False, description="Guardar codi-qr.png en disco")
 
 def leer_cobros(ruta: Path) -> dict:
     # si cobros_qr.json no existe o está vacío, devuelve {} vacío.
@@ -148,9 +137,10 @@ async def ejecutar_accion_en_vivo(claves_cobro: list[str], tx_id: str | None = N
             cambio_en_disco = True
 
             # Toma pedido_id desde metadata y llama a notificar_backend_pago con las claves antes de guardarlo en disco
-            pedido_id = (item.get("metadata") or {}).get("pedido_id")
+            pedido_id = (item.get("metadata") or {}).get("pedido_id") or (item.get("metadata") or {}).get("orderId")
             payload_backend = {
                 "pedido_id": pedido_id,
+                "order_id": pedido_id,
                 "cobro_id": clave,
                 "numRef": item.get("numRef"),
                 "transactionId": tx_id,
@@ -167,29 +157,7 @@ async def ejecutar_accion_en_vivo(claves_cobro: list[str], tx_id: str | None = N
     if cambio_en_disco:
         guardar_cobros(RUTA_COBROS, registros)
 
-#Llama a crear_cobro_codi (Generar_QR.py) con datos validados y devuelve 201
-@app.post("/pagos/codi/crear", status_code=201)
-def endpoint_crear_cobro_codi(datos: SolicitudCobroCoDi):
-    # Si hay error de validación (ValueError), error HTTP de Pey o fallo de red, lo traduce a un HTTPException limpio.
-    try:
-        return crear_cobro_codi(
-            monto=datos.amount,
-            concepto=datos.concept,
-            pedido_id=datos.pedido_id,
-            expiracion=datos.expiration,
-            generar_png=datos.generar_png,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except requests.exceptions.HTTPError as exc:
-        status_code = exc.response.status_code if exc.response is not None else 502
-        detalle = exc.response.text if exc.response is not None else str(exc)
-        raise HTTPException(status_code=status_code, detail=f"Error de Pey API: {detalle}")
-    except requests.exceptions.RequestException as exc:
-        raise HTTPException(status_code=502, detail=f"Fallo de conexión con Pey API: {exc}")
-
-
-@app.post("/webhooks/pey")
+@router.post("/webhooks/pey")
 async def recibir_webhook_pey(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -252,3 +220,5 @@ async def recibir_webhook_pey(
         "actualizado": bool(claves_actualizadas),
         "cobros_actualizados": claves_actualizadas,
     }
+
+#python -m uvicorn main:app --reload

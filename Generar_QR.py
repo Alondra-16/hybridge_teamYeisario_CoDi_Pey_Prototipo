@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 import qrcode
 import requests
 
+
 # Rutas base del proyecto y endpoint de Pey para generar el QR de CoDi
 CARPETA_DIR = Path(__file__).resolve().parent
 RUTA_COBROS = CARPETA_DIR / "cobros_qr.json"
@@ -134,6 +135,24 @@ def crear_cobro_codi(
         "qr_image_path": str(ruta_qr) if ruta_qr else None,
     }
 
+def registrar_cobro_externo(
+    cobro_id: str,
+    num_ref: str,
+    monto: float,
+    concepto: str,
+    pedido_id: str | None = None,
+    metodo: str = "CODI_QR",
+) -> None:
+    registros = leer_cobros(RUTA_COBROS)
+    registros[str(cobro_id)] = {
+        "numRef": num_ref,
+        "amount": monto,
+        "concept": concepto,
+        "metodo": metodo,
+        "estado": "pendiente",
+        "metadata": {"pedido_id": pedido_id} if pedido_id else {},
+    }
+    guardar_cobros(RUTA_COBROS, registros)
 
 if __name__ == "__main__":
     # Prueba rápida ejecutando el archivo directo en terminal
