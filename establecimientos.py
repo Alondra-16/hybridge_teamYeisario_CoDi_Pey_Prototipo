@@ -1,23 +1,9 @@
-import os #para leer variables de entorno
-from pathlib import Path # para manejar rutas de archivos
-import asyncpg #el driver de PostgreSQL
-from dotenv import load_dotenv #lee un archivo .env y carga su contenido como variables de entorno.
-from fastapi import APIRouter, HTTPException #deja dividir la API en archivos y poder devolver errores HTTP
-from pydantic import BaseModel, Field #para definir la forma de los datos que entran y salen
-
-#Ruta base
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(dotenv_path=BASE_DIR / ".env")
-
-#URL de la BD
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/excedentes"
-).strip()
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from database import get_db
 
 router = APIRouter(prefix="/establecimientos", tags=["Establecimientos"])
 
-# Modelos Pydantic 
 
 class EstablecimientoCrear(BaseModel):
     usuario_id: int = Field(..., gt=0, description="ID del usuario (comerciante)")
@@ -27,19 +13,10 @@ class EstablecimientoCrear(BaseModel):
     lat: float | None = Field(default=None, description="Latitud para el mapa")
     lng: float | None = Field(default=None, description="Longitud para el mapa")
 
-#Conexión a PostgreSQL 
-
-async def get_db_connection():
-    try:
-        return await asyncpg.connect(DATABASE_URL)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error conectando a PostgreSQL: {e}")
-
-# Listar establecimientos activos (Para el catálogo del comprador) 
 
 @router.get("/")
 async def listar_establecimientos():
-    conn = await get_db_connection()
+    conn = await get_db()
     try:
         filas = await conn.fetch(
             """
@@ -53,13 +30,11 @@ async def listar_establecimientos():
     finally:
         await conn.close()
 
-# Registrar un nuevo establecimiento 
 
 @router.post("/", status_code=201)
 async def crear_establecimiento(datos: EstablecimientoCrear):
-    conn = await get_db_connection()
+    conn = await get_db()
     try:
-        # Verifica que el usuario exista y sea comerciante antes de insertar
         usuario = await conn.fetchrow(
             "SELECT rol FROM usuarios WHERE id = $1;",
             datos.usuario_id,

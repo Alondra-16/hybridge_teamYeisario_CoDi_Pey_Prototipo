@@ -7,3 +7,4 @@ uvicorn
 httpx
 asyncpg
 
+pip freeze > requirements.txt
