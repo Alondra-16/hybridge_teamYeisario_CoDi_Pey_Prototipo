@@ -34,3 +34,21 @@ async def get_db_connection():
         return await asyncpg.connect(DATABASE_URL)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error conectando a PostgreSQL: {e}")
+
+# Listar establecimientos activos (Para el catálogo del comprador) 
+
+@router.get("/")
+async def listar_establecimientos():
+    conn = await get_db_connection()
+    try:
+        filas = await conn.fetch(
+            """
+            SELECT id, usuario_id, nombre, direccion, telefono, lat, lng, creado_en
+            FROM establecimientos
+            WHERE activo = TRUE
+            ORDER BY id DESC;
+            """
+        )
+        return [dict(fila) for fila in filas]
+    finally:
+        await conn.close()
