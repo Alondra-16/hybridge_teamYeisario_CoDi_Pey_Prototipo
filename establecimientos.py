@@ -17,3 +17,20 @@ DATABASE_URL = os.environ.get(
 
 router = APIRouter(prefix="/establecimientos", tags=["Establecimientos"])
 
+# Modelos Pydantic 
+
+class EstablecimientoCrear(BaseModel):
+    usuario_id: int = Field(..., gt=0, description="ID del usuario (comerciante)")
+    nombre: str = Field(..., min_length=2, description="Nombre de la panadería, fonda o tienda")
+    direccion: str = Field(..., min_length=5, description="Dirección para recoger pedidos")
+    telefono: str | None = Field(default=None, description="Teléfono de contacto")
+    lat: float | None = Field(default=None, description="Latitud para el mapa")
+    lng: float | None = Field(default=None, description="Longitud para el mapa")
+
+#Conexión a PostgreSQL 
+
+async def get_db_connection():
+    try:
+        return await asyncpg.connect(DATABASE_URL)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error conectando a PostgreSQL: {e}")
