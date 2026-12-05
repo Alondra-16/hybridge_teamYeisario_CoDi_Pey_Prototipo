@@ -1,0 +1,9 @@
+#Dependencias que necesitan ser descargadas para que el programas funcione correctamente
+
+fastapi
+python-dotenv
+pydantic
+uvicorn
+httpx
+asyncpg
+
