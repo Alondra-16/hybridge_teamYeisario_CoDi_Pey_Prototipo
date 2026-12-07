@@ -1,0 +1,26 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+
+:root {
+  --color-primary: #146B48;
+  --color-primary-dark: #174F3D;
+  --color-background: #F4F7F3;
+  --color-text: #18322B;
+  --color-muted: #778B82;
+  --color-border: #DCE7DD;
+  --color-white: #FFFFFF;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'DM Sans', sans-serif;
+  background-color: #e5e5e5;
+  color: var(--color-text);
+}
+
+button, input {
+  font: inherit;
+}
