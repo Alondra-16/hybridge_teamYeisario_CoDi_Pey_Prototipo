@@ -61,7 +61,17 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None, mo
             },
         )
 
- 
+async def procesar_pago_fallido(order_id: str | None):
+    """Notifica al backend principal si el pago fue rechazado o expiró (PagoFallidoIn)."""
+    if not order_id:
+        return
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        await client.post(
+            f"{BACKEND_URL}/api/pagos/fallido",
+            headers={"X-API-Key": API_KEY_PAGOS},
+            json={"pedido_id": int(order_id)},
+        ) 
 # El endpoint
 @router.post("/webhooks/pey")
 async def recibir_webhook_pey(
