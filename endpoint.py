@@ -30,13 +30,13 @@ def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> b
     return hmac.compare_digest(esperada.lower(), firma_limpia.lower())
 
 
-async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
-    """Tarea en segundo plano: verifica con Pey y actualiza PostgreSQL."""
-    headers = {"Authorization": f"Bearer {PEY_API_KEY}"}
+async def procesar_pago_confirmado(transaction_id: str, order_id: str | None, monto_evento: float | None):
+    """Verifica el pago con Pey y lo confirma en el backend principal (ConfirmarPagoIn)."""
+    headers_pey = {"Authorization": f"Bearer {PEY_API_KEY}"}
 
     async with httpx.AsyncClient(timeout=10.0) as client:
-        # 1. Verificación contra Pey
-        resp_pey = await client.get(f"{PEY_BASE_URL}/transaction/{transaction_id}", headers=headers)
+        # Verificación contra Pey
+        resp_pey = await client.get(f"{PEY_BASE_URL}/transaction/{transaction_id}", headers=headers_pey)
         if resp_pey.status_code != 200:
             return
 
@@ -44,50 +44,24 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
         if tx_data.get("status") not in ("PAID", "COMPLETED", "SUCCESS"):
             return
 
-        # 2. Actualizar PostgreSQL 
-        referencia = order_id or tx_data.get("clientReferenceId")
-        if not referencia:
+        referencia_pedido = order_id or tx_data.get("clientReferenceId")
+        monto_pagado = tx_data.get("amount") or monto_evento
+
+        if not referencia_pedido or not monto_pagado:
             return
 
-        try:
-            pedido_id = int(referencia)
-        except ValueError:
-            return
+        # Avisar al backend cumpliendo ConfirmarPagoIn
+        await client.post(
+            f"{BACKEND_URL}/api/pagos/confirmar",
+            headers={"X-API-Key": API_KEY_PAGOS},
+            json={
+                "pedido_id": int(referencia_pedido),
+                "referencia": str(transaction_id),
+                "monto": float(monto_pagado),
+            },
+        )
 
-        codigo_pin = secrets.token_hex(3).upper()
-
-        conn = await get_db()
-        try:
-            async with conn.transaction():
-                actualizado = await conn.fetchrow(
-                    """
-                    UPDATE pedidos
-                    SET estado = 'pagado',
-                        referencia_pago = $1,
-                        pagado_en = now(),
-                        codigo_recoleccion = $2
-                    WHERE id = $3 AND estado = 'pendiente_pago'
-                    RETURNING id;
-                    """,
-                    str(transaction_id),
-                    codigo_pin,
-                    pedido_id,
-                )
-
-                if actualizado:
-                    await conn.execute(
-                        """
-                        UPDATE productos p
-                        SET stock = p.stock - pi.cantidad
-                        FROM pedido_items pi
-                        WHERE pi.pedido_id = $1
-                          AND pi.producto_id = p.id;
-                        """,
-                        pedido_id,
-                    )
-        finally:
-            await conn.close()
-
+ 
 # El endpoint
 @router.post("/webhooks/pey")
 async def recibir_webhook_pey(
