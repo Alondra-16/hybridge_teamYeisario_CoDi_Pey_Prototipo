@@ -12,13 +12,16 @@ from database import get_db
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
 
+# Configuracion
 WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip()
 PEY_API_KEY = os.environ.get("PEY_API_KEY", "").strip()
-PEY_BASE_URL = os.environ.get("PEY_BASE_URL", "https://api.pey.com.mx").strip()
+PEY_BASE_URL = os.environ.get("PEY_BASE_URL", "https://api.pey.mx").strip()
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000").strip()
+API_KEY_PAGOS = os.environ.get("API_KEY_PAGOS", "").strip()
 
 router = APIRouter(tags=["Webhooks"])
 
-
+# Validar firma
 def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
     if not firma_recibida:
         return False
@@ -32,7 +35,7 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
     headers = {"Authorization": f"Bearer {PEY_API_KEY}"}
 
     async with httpx.AsyncClient(timeout=10.0) as client:
-        # 1. Verificación directa contra Pey
+        # 1. Verificación contra Pey
         resp_pey = await client.get(f"{PEY_BASE_URL}/transaction/{transaction_id}", headers=headers)
         if resp_pey.status_code != 200:
             return
@@ -41,7 +44,7 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
         if tx_data.get("status") not in ("PAID", "COMPLETED", "SUCCESS"):
             return
 
-        # 2. Actualizar PostgreSQL directamente
+        # 2. Actualizar PostgreSQL 
         referencia = order_id or tx_data.get("clientReferenceId")
         if not referencia:
             return
@@ -85,7 +88,7 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None):
         finally:
             await conn.close()
 
-
+# El endpoint
 @router.post("/webhooks/pey")
 async def recibir_webhook_pey(
     request: Request,
