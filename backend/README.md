@@ -1,4 +1,4 @@
-# Backend - Excedentes (rol 2)
+# Backend - Excedentes rol2
 
 API en FastAPI + PostgreSQL (asyncpg).
 
