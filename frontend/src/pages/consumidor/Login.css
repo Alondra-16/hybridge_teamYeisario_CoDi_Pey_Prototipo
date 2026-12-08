@@ -1,0 +1,146 @@
+.login-content {
+  padding: 28px 22px;
+  min-height: 100vh;
+  box-sizing: border-box;
+  color: #18322B;
+}
+
+.login-regresar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: #15803E;
+  cursor: pointer;
+  padding: 0;
+}
+
+.login-marca {
+  text-align: center;
+  margin: 35px 0;
+}
+
+.login-logo {
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  background: #15803E;
+  color: white;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+}
+
+.login-marca h1 {
+  color: #15803E;
+  font-size: 32px;
+  margin: 0;
+}
+
+.login-marca p {
+  color: #778B82;
+  font-size: 13px;
+}
+
+.login-card {
+  background: white;
+  border: 1px solid #DCE7DD;
+  border-radius: 20px;
+  padding: 22px;
+}
+
+.login-card h2 {
+  font-size: 23px;
+  margin: 0 0 8px;
+}
+
+.login-subtitulo {
+  font-size: 13px;
+  color: #778B82;
+  margin-bottom: 25px;
+}
+
+.login-campo {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 18px;
+}
+
+.login-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #F7F8FA;
+  border: 1px solid #DCE7DD;
+  border-radius: 10px;
+  padding: 13px;
+  margin-top: 7px;
+  color: #778B82;
+}
+
+.login-input input {
+  background: transparent;
+  border: none;
+  outline: none;
+  font: inherit;
+  font-weight: 400;
+  color: #18322B;
+  width: 100%;
+  min-width: 0;
+}
+
+.login-input svg {
+  flex-shrink: 0;
+}
+
+.login-input:focus-within {
+  border-color: #15803E;
+}
+
+.login-submit {
+  width: 100%;
+  border: none;
+  background: #15803E;
+  color: white;
+  padding: 15px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  margin-top: 5px;
+}
+
+.login-submit:hover {
+  background: #146B48;
+}
+
+.login-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.login-alternar {
+  text-align: center;
+  margin-top: 24px;
+  font-size: 12px;
+  color: #778B82;
+}
+
+.login-alternar button {
+  border: none;
+  background: transparent;
+  color: #15803E;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 5px;
+}
+
+.login-error {
+  background: #FEE2E2;
+  color: #B91C1C;
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 13px;
+}

@@ -2,12 +2,142 @@
   padding: 20px;
 }
 
-.explorar-content > h2 {
-  font-size: 24px;
+.explorar-titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.explorar-titulo h2 {
+  color: #18322B;
+  font-size: 25px;
+  line-height: 1.2;
+  margin: 0 0 8px;
+}
+
+.explorar-titulo p {
+  color: #778B82;
+  font-size: 13px;
   margin: 0;
 }
 
-.explorar-content > p {
-  color: var(--color-muted);
-  font-size: 14px;
+.explorar-carrito {
+  position: relative;
+  padding: 12px;
+  border-radius: 12px;
+  background: #ECFDF3;
+  color: #15803E;
+}
+
+.explorar-carrito span {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  background: #15803E;
+  color: white;
+  border-radius: 20px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  font-size: 11px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.explorar-buscador {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: white;
+  border: 1px solid #DCE7DD;
+  border-radius: 12px;
+  padding: 14px;
+  color: #778B82;
+}
+
+.explorar-buscador input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: #18322B;
+}
+
+.explorar-buscador:focus-within {
+  border-color: #15803E;
+}
+
+.explorar-categorias {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 16px 0;
+  scrollbar-width: none;
+}
+
+.explorar-categorias::-webkit-scrollbar {
+  display: none;
+}
+
+.explorar-categorias button {
+  flex-shrink: 0;
+  background: white;
+  border: 1px solid #DCE7DD;
+  color: #18322B;
+  padding: 9px 15px;
+  border-radius: 20px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.explorar-categorias button.active {
+  color: white;
+  background: #15803E;
+  border-color: #15803E;
+}
+
+.explorar-resultados {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 8px 0 15px;
+}
+
+.explorar-resultados h3 {
+  font-size: 16px;
+  color: #18322B;
+  margin: 0;
+}
+
+.explorar-resultados span {
+  color: #778B82;
+  font-size: 13px;
+}
+
+.explorar-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.explorar-mensaje {
+  text-align: center;
+  color: #778B82;
+  padding: 24px 0;
+}
+
+.explorar-carrito {
+  border: none;
+  cursor: pointer;
+}
+
+.explorar-carrito {
+  border: none;
+  cursor: pointer;
 }

@@ -1,7 +1,14 @@
 import { useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
+
+import { AuthProvider } from './context/AuthContext'
+import { CarritoProvider } from './context/CarritoContext'
+
 import Home from './pages/consumidor/Home'
 import Explorar from './pages/consumidor/Explorar'
+import Carrito from './pages/consumidor/Carrito'
+import Login from './pages/consumidor/Login'
+
 import './App.css'
 
 function App() {
@@ -9,21 +16,28 @@ function App() {
 
   return (
     <BrowserRouter>
-      <main className="mobile-app">
-        <Routes>
+      <AuthProvider>
+        <CarritoProvider>
 
-          <Route
-            path="/"
-            element={<Home role={role} setRole={setRole} />}
-          />
+          <main className="mobile-app">
+            <Routes>
 
-          <Route
-            path="/explorar"
-            element={<Explorar />}
-          />
+              <Route
+                path="/"
+                element={
+                  <Home role={role} setRole={setRole} />
+                }
+              />
 
-        </Routes>
-      </main>
+              <Route path="/explorar" element={<Explorar />} />
+              <Route path="/carrito" element={<Carrito />} />
+              <Route path="/login" element={<Login />} />
+
+            </Routes>
+          </main>
+
+        </CarritoProvider>
+      </AuthProvider>
     </BrowserRouter>
   )
 }
