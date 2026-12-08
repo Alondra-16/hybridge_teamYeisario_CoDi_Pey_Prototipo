@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 import requests
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
-import asyncpg
+
 
 # ---- RUTAS Y VARIABLES DE ENTORNO .ENV ------
 CARPETA_DIR = Path(__file__).resolve().parent
@@ -98,14 +98,12 @@ def guardar_cobros(ruta: Path, registros: dict) -> None:
     )
 
 #toma el valor de x-pey-signature o webhook-signature y extrae el código final aunque venga con prefijos como v1
-def extraer_firma_hmac(valor_header: str | None) -> str | None:
-    if not valor_header:
-        return None
-    limpio = valor_header.strip()
-    # Si viene como "v1=abc123..." o "t=...,v1=abc123...", toma el último segmento tras '='
+def extraer_firma_hmac(valor_header: str) -> str:
+    limpio = valor_header.strip().removeprefix("sha256=")
+    # Si el header trae formato tipo "t=12345,v1=abc123...", toma el último segmento tras "="
     if "=" in limpio:
-        candidato = limpio.split(",")[-1].split("=")[-1].strip()
-        return candidato or None
+        candidato = limpio.rsplit("=", 1)[-1].strip()
+        return candidato or limpio
     return limpio
 
 def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
