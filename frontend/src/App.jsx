@@ -1,10 +1,13 @@
+import { useState } from 'react'
 import './App.css'
+import Home from './pages/consumidor/Home'
 
 function App() {
+  const [role, setRole] = useState('comprador')
+
   return (
     <main className="mobile-app">
-      <h1>Bite Back</h1>
-      <p>Save food. Save money.</p>
+      <Home role={role} setRole={setRole} />
     </main>
   )
 }

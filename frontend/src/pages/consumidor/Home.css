@@ -1,0 +1,14 @@
+.home-content {
+  padding: 20px;
+  text-align: center;
+}
+
+.home-content h2 {
+  color: var(--color-primary);
+  font-size: 28px;
+}
+
+.home-content p {
+  color: var(--color-muted);
+  font-size: 14px;
+}

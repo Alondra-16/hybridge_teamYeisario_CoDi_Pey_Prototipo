@@ -1,0 +1,29 @@
+.role-selector {
+  display: flex;
+  background-color: #E9EDEC;
+  padding: 4px;
+  border-radius: 14px;
+  gap: 4px;
+}
+
+.role-selector button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border: none;
+  border-radius: 10px;
+  background-color: transparent;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.role-selector button.active {
+  background-color: var(--color-white);
+  color: var(--color-primary);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.06);
+}
