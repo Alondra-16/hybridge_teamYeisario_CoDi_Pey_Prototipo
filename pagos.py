@@ -31,15 +31,19 @@ class SolicitudCobroPush(SolicitudCobroBase):
 
 
 class SolicitudLinkPago(SolicitudCobroBase):
-    vigencia_minutos: int = Field(default=10, gt=0, description="Tiempo de vida del link en minutos")
+    vigencia_minutos: int = Field(default=10, gt=0, le=10, description="Tiempo de vida del link en minutos")
 
 async def obtener_pedido_backend(order_id: int) -> dict:
     """Consulta el total real y estado del pedido en el backend principal."""
     async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.get(
-            f"{BACKEND_URL}/api/pagos/pedido/{order_id}",
-            headers={"X-API-Key": API_KEY_PAGOS},
-        )
+        try:
+            resp = await client.get(
+                f"{BACKEND_URL}/api/pagos/pedido/{order_id}",
+                headers={"X-API-Key": API_KEY_PAGOS},
+            )
+        except httpx.RequestError:
+            raise HTTPException(status_code=502, detail="No se pudo conectar con el backend principal")
+
         if resp.status_code != 200:
             raise HTTPException(status_code=resp.status_code, detail=resp.text)
 
@@ -53,11 +57,15 @@ async def registrar_referencia_backend(order_id: int, cobro_id: str):
     if not cobro_id:
         return
     async with httpx.AsyncClient(timeout=10.0) as client:
-        await client.post(
-            f"{BACKEND_URL}/api/pagos/referencia",
-            headers={"X-API-Key": API_KEY_PAGOS},
-            json={"pedido_id": order_id, "referencia": str(cobro_id)},
-        )
+        try:
+            resp = await client.post(
+                f"{BACKEND_URL}/api/pagos/referencia",
+                headers={"X-API-Key": API_KEY_PAGOS},
+                json={"pedido_id": order_id, "referencia": str(cobro_id)},
+            )
+            resp.raise_for_status()
+        except Exception as e:
+            print(f"No se pudo guardar referencia para pedido {order_id}: {e}")
 
 async def enviar_peticion_pey(endpoint: str, payload: dict) -> dict:
     if not PEY_API_KEY:

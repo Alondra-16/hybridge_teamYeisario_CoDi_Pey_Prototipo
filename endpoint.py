@@ -32,32 +32,35 @@ async def procesar_pago_confirmado(transaction_id: str, order_id: str | None, mo
     """Verifica el pago con Pey y lo confirma en el backend principal (ConfirmarPagoIn)."""
     headers_pey = {"Authorization": f"Bearer {PEY_API_KEY}"}
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        # Verificación contra Pey
-        resp_pey = await client.get(f"{PEY_BASE_URL}/transaction/{transaction_id}", headers=headers_pey)
-        if resp_pey.status_code != 200:
-            return
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp_pey = await client.get(f"{PEY_BASE_URL}/transaction/{transaction_id}", headers=headers_pey)
+            if resp_pey.status_code != 200:
+                print("Error consultando Pey:", resp_pey.status_code, resp_pey.text)
+                return
 
-        tx_data = resp_pey.json()
-        if tx_data.get("status") not in ("PAID", "COMPLETED", "SUCCESS"):
-            return
+            tx_data = resp_pey.json()
+            if str(tx_data.get("status", "")).upper() not in ("PAID", "COMPLETED", "SUCCESS", "APPROVED"):
+                return
 
-        referencia_pedido = order_id or tx_data.get("clientReferenceId")
-        monto_pagado = tx_data.get("amount") or monto_evento
+            referencia_pedido = order_id or tx_data.get("clientReferenceId")
+            monto_pagado = tx_data.get("amount") or monto_evento
 
-        if not referencia_pedido or not monto_pagado:
-            return
+            if not referencia_pedido or monto_pagado is None:
+                return
 
-        # Avisar al backend cumpliendo ConfirmarPagoIn
-        await client.post(
-            f"{BACKEND_URL}/api/pagos/confirmar",
-            headers={"X-API-Key": API_KEY_PAGOS},
-            json={
-                "pedido_id": int(referencia_pedido),
-                "referencia": str(transaction_id),
-                "monto": float(monto_pagado),
-            },
-        )
+            resp_back = await client.post(
+                f"{BACKEND_URL}/api/pagos/confirmar",
+                headers={"X-API-Key": API_KEY_PAGOS},
+                json={
+                    "pedido_id": int(referencia_pedido),
+                    "referencia": str(transaction_id),
+                    "monto": float(monto_pagado),
+                },
+            )
+            resp_back.raise_for_status()
+    except Exception as e:
+        print("Error confirmando pago en backend:", e)
 
 async def procesar_pago_fallido(order_id: str | None):
     """Notifica al backend principal si el pago fue rechazado o expiró (PagoFallidoIn)."""
@@ -72,6 +75,9 @@ async def procesar_pago_fallido(order_id: str | None):
         ) 
 
 # El endpoint
+
+@router.post("/webhook")
+
 async def recibir_webhook_pey(
     request: Request,
     background_tasks: BackgroundTasks,

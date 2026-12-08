@@ -1,23 +1,20 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pagos import router as pagos_router
 from endpoint import router as webhooks_router
 
 app = FastAPI(
     title="API de Pagos CoDi - Yeison",
-    description="No se pero hay que ponerle algo",
+    description="No se, chambea Alondra",
     version="1.0.0",
 )
 
-# Conecta las rutas de cobros 
-app.include_router(pagos_router)
-
-# Conecta la ruta del webhook (endpoint jaja)
-app.include_router(webhooks_router)
-
-
-@app.get("/", tags=["Estado"])
-def health_check():
-    return {"status": "activo", "servicio": "pagos-pey"}
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # pip install fastapi uvicorn httpx python-dotenv
