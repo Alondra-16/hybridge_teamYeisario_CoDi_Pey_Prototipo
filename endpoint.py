@@ -14,7 +14,7 @@ CARPETA_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=CARPETA_DIR / ".env")
 
 BACKEND_NOTIFY_URL = os.environ.get("BACKEND_NOTIFY_URL", "").strip()  # A dónde avisar cuando se confirme el pago
-BACKEND_NOTIFY_TOKEN = os.environ.get("BACKEND_NOTIFY_TOKEN", "").strip()  # Token opcional para autorizar la llamada al backend.
+API_KEY_PAGOS = os.environ.get("API_KEY_PAGOS", "").strip()  # Token opcional para autorizar la llamada al backend.
 RUTA_NOTIF_PENDIENTES = CARPETA_DIR / "notificaciones_pendientes.json"
 WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip() # Clave secreta para verificar que el webhook lo envió Pey
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
@@ -39,8 +39,8 @@ def notificar_backend_pago(payload: dict) -> None:
         return
 
     headers = {"Content-Type": "application/json"}
-    if BACKEND_NOTIFY_TOKEN:
-        headers["Authorization"] = f"Bearer {BACKEND_NOTIFY_TOKEN}"
+    if API_KEY_PAGOS:
+        headers["X-API-Key"] = API_KEY_PAGOS
 
     for intento in range(2):
         try:
@@ -51,12 +51,35 @@ def notificar_backend_pago(payload: dict) -> None:
                 timeout=10,
             )
             resp.raise_for_status()
-            print(f"[BACKEND NOTIFY] Notificado correctamente ({resp.status_code}): {payload}")
+            print(f"[BACKEND NOTIFY] Confirmado en backend ({resp.status_code}): {resp.json()}")
             return
         except requests.RequestException as err:
             print(f"[BACKEND NOTIFY] Intento {intento + 1} fallido: {err}")
 
     guardar_notificacion_pendiente(payload)
+
+
+def notificar_backend_fallo(pedido_id: int | str | None) -> None:
+    if not BACKEND_NOTIFY_URL or pedido_id is None:
+        return
+
+    # Cambia "/confirmar" al final de BACKEND_NOTIFY_URL por "/fallido"
+    url_fallido = BACKEND_NOTIFY_URL.rsplit("/", 1)[0] + "/fallido"
+    headers = {"Content-Type": "application/json"}
+    if API_KEY_PAGOS:
+        headers["X-API-Key"] = API_KEY_PAGOS
+
+    try:
+        resp = requests.post(
+            url_fallido,
+            json={"pedido_id": pedido_id},
+            headers=headers,
+            timeout=10,
+        )
+        resp.raise_for_status()
+        print(f"[BACKEND FALLIDO] Stock liberado para pedido {pedido_id}: {resp.json()}")
+    except requests.RequestException as err:
+        print(f"[BACKEND FALLIDO ERROR] No se pudo avisar fallo del pedido {pedido_id}: {err}")
 
 def leer_cobros(ruta: Path) -> dict:
     # si cobros_qr.json no existe o está vacío, devuelve {} vacío.
@@ -124,22 +147,36 @@ def marcar_cobro_pagado(
     return claves_actualizadas
 
 
-async def ejecutar_accion_en_vivo(claves_pagadas: list[str], tx_id: str | None = None):
+async def ejecutar_accion_en_vivo(
+    claves_pagadas: list[str],
+    tx_id: str | None = None,
+    pedido_id_webhook: int | str | None = None,
+):
     registros = leer_cobros(RUTA_COBROS)
     cambio_en_disco = False
 
-    # Lee cobros_qr.json y por cada cobro confirmado pone "activado": True, "activado_en" y "transactionId" (si viene).
     for clave in claves_pagadas:
-        if clave in registros:
-            item = registros[clave]
+        llave_real = clave if clave in registros else next(
+            (k for k, v in registros.items() if isinstance(v, dict) and str(v.get("cobro_id") or v.get("cobroId")) == str(clave)),
+            None,
+        )
+        if llave_real:
+            item = registros[llave_real]
             item["activado"] = True
             item["activado_en"] = datetime.now(timezone.utc).isoformat()
             if tx_id:
                 item["transactionId"] = tx_id
             cambio_en_disco = True
 
-            # Toma pedido_id desde metadata y arma los datos para PostgreSQL y/o el backend HTTP
-            raw_pedido_id = (item.get("metadata") or {}).get("pedido_id") or (item.get("metadata") or {}).get("orderId")
+            meta = item.get("metadata")
+            meta_dict = meta if isinstance(meta, dict) else {}
+            raw_pedido_id = (
+                meta_dict.get("pedido_id")
+                or meta_dict.get("orderId")
+                or item.get("pedido_id")
+                or item.get("orderId")
+                or pedido_id_webhook
+            )
             pedido_id_final = (
                 int(raw_pedido_id)
                 if raw_pedido_id is not None and str(raw_pedido_id).isdigit()
@@ -148,36 +185,19 @@ async def ejecutar_accion_en_vivo(claves_pagadas: list[str], tx_id: str | None =
 
             payload_backend = {
                 "pedido_id": pedido_id_final,
-                "order_id": pedido_id_final,
-                "cobro_id": clave,
-                "numRef": item.get("numRef"),
-                "transactionId": tx_id,
-                "referencia_pago": tx_id or item.get("numRef") or clave,
-                "amount": item.get("amount"),
-                "estado": item.get("estado"),
+                "monto": item.get("amount") or item.get("monto"),
+                "referencia": tx_id or item.get("numRef") or llave_real,
             }
-
-            # 1. Actualización directa en PostgreSQL (si DATABASE_URL está configurada en .env)
-            if isinstance(pedido_id_final, int) and DATABASE_URL:
-                try:
-                    actualizado_bd = await actualizar_pedido_postgres(
-                        pedido_id_final,
-                        payload_backend["referencia_pago"],
-                    )
-                    print(f"[POSTGRES] Pedido {pedido_id_final} actualizado en BD: {actualizado_bd}")
-                except Exception as err:
-                    print(f"[POSTGRES ERROR] Falló actualización de pedido {pedido_id_final}: {err}")
-
-            # 2. Aviso HTTP opcional (si BACKEND_NOTIFY_URL está configurada en .env)
             notificar_backend_pago(payload_backend)
 
             print(
-                f"[ACCION EN VIVO] Cobro {clave} (numRef={item.get('numRef')}) "
+                f"[ACCION EN VIVO] Cobro {llave_real} (numRef={item.get('numRef')}) "
                 f"activado al instante."
             )
 
     if cambio_en_disco:
         guardar_cobros(RUTA_COBROS, registros)
+
 @router.post("/webhooks/pey")
 async def recibir_webhook_pey(
     request: Request,
@@ -213,15 +233,27 @@ async def recibir_webhook_pey(
     if tipo_evento and tipo_evento not in eventos_validos:
         return {"recibido": True, "actualizado": False, "motivo": "Evento ignorado"}
 
-    estado = str(data.get("status", "")).upper()
-    if estado and estado not in {"PAID", "COMPLETED", "APPROVED", "PAGADO"}:
-        return {"recibido": True, "actualizado": False, "motivo": f"Estado {estado} no pagado"}
-
     # Obtiene codiQrId o id, num_ref y transactionId
     cobro_id = data.get("codiQrId") or data.get("id")
     num_ref = data.get("numRef")
     tx_id = data.get("transactionId") or cobro_id
     registros = leer_cobros(RUTA_COBROS)
+
+    estado = str(data.get("status", "")).upper()
+    if estado in {"FAILED", "EXPIRED", "CANCELLED", "REJECTED"}:
+        # Busca el pedido_id en la metadata del evento o en cobros_qr.json
+        meta_evento = data.get("metadata") or {}
+        raw_id = meta_evento.get("pedido_id") or meta_evento.get("orderId")
+        if raw_id is None and cobro_id and str(cobro_id) in registros:
+            raw_id = (registros[str(cobro_id)].get("metadata") or {}).get("pedido_id")
+
+        pedido_id_fallo = int(raw_id) if raw_id is not None and str(raw_id).isdigit() else raw_id
+        background_tasks.add_task(notificar_backend_fallo, pedido_id_fallo)
+        return {"recibido": True, "actualizado": False, "motivo": f"Pago {estado}, fallo notificado"}
+
+    if estado and estado not in {"PAID", "COMPLETED", "APPROVED", "PAGADO"}:
+        return {"recibido": True, "actualizado": False, "motivo": f"Estado {estado} no pagado"}
+
     claves_actualizadas = marcar_cobro_pagado(
         registros,
         cobro_id=cobro_id,
@@ -230,10 +262,12 @@ async def recibir_webhook_pey(
     # Guarda el JSON si hubo cambios y programa ejecutar_accion_en_vivo en segundo plano
     if claves_actualizadas:
         guardar_cobros(RUTA_COBROS, registros)
+        meta_wh = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
         background_tasks.add_task(
             ejecutar_accion_en_vivo,
             claves_actualizadas,
-            str(tx_id) if tx_id else None,
+            tx_id,
+            meta_wh.get("pedido_id") or meta_wh.get("orderId"),
         )
 
     return{
@@ -241,28 +275,5 @@ async def recibir_webhook_pey(
         "actualizado": bool(claves_actualizadas),
         "cobros_actualizados": claves_actualizadas,
     }
-
-async def actualizar_pedido_postgres(pedido_id: int, referencia_pago: str) -> bool:
-    if not DATABASE_URL:
-        return False
-
-    conn = await asyncpg.connect(DATABASE_URL)
-    try:
-        resultado = await conn.execute(
-            """
-            UPDATE pedidos
-            SET estado = 'pagado',
-                referencia_pago = $1,
-                pagado_en = NOW()
-            WHERE id = $2
-              AND estado = 'pendiente_pago';
-            """,
-            referencia_pago,
-            pedido_id,
-        )
-        # conn.execute en asyncpg devuelve un texto como "UPDATE 1" o "UPDATE 0" :)
-        return resultado == "UPDATE 1"
-    finally:
-        await conn.close()
 
 #python -m uvicorn main:app --reload
