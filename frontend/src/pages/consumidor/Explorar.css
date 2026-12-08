@@ -1,0 +1,13 @@
+.explorar-content {
+  padding: 20px;
+}
+
+.explorar-content > h2 {
+  font-size: 24px;
+  margin: 0;
+}
+
+.explorar-content > p {
+  color: var(--color-muted);
+  font-size: 14px;
+}

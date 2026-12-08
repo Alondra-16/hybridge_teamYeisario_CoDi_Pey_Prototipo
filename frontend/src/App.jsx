@@ -1,14 +1,30 @@
 import { useState } from 'react'
-import './App.css'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import Home from './pages/consumidor/Home'
+import Explorar from './pages/consumidor/Explorar'
+import './App.css'
 
 function App() {
   const [role, setRole] = useState('comprador')
 
   return (
-    <main className="mobile-app">
-      <Home role={role} setRole={setRole} />
-    </main>
+    <BrowserRouter>
+      <main className="mobile-app">
+        <Routes>
+
+          <Route
+            path="/"
+            element={<Home role={role} setRole={setRole} />}
+          />
+
+          <Route
+            path="/explorar"
+            element={<Explorar />}
+          />
+
+        </Routes>
+      </main>
+    </BrowserRouter>
   )
 }
 

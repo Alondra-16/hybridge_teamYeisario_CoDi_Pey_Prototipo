@@ -3,12 +3,14 @@
   text-align: center;
 }
 
-.home-content h2 {
+.home-content > h2 {
   color: var(--color-primary);
   font-size: 28px;
+  margin-bottom: 8px;
 }
 
-.home-content p {
+.home-content > p {
   color: var(--color-muted);
   font-size: 14px;
+  margin-bottom: 24px;
 }
