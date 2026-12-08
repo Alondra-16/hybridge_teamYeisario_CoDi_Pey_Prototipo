@@ -13,6 +13,8 @@ load_dotenv(dotenv_path=BASE_DIR / ".env")
 
 PEY_API_KEY = os.environ.get("PEY_API_KEY", "").strip()
 PEY_BASE_URL = os.environ.get("PEY_BASE_URL", "https://api.pey.mx").strip()
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000").strip()
+API_KEY_PAGOS = os.environ.get("API_KEY_PAGOS", "").strip()
 
 router = APIRouter(prefix="/pagos", tags=["Pagos Pey"])
 
@@ -20,22 +22,42 @@ router = APIRouter(prefix="/pagos", tags=["Pagos Pey"])
 
 
 class SolicitudCobroBase(BaseModel):
-    order_id: str = Field(..., description="ID único del pedido en la base de datos")
-    monto: float = Field(..., gt=0, description="Monto a cobrar en MXN")
+    order_id: int = Field(..., gt=0, description="ID numérico del pedido en PostgreSQL")
     concepto: str = Field(..., max_length=40, description="Concepto visible para el usuario")
 
 
 class SolicitudCobroPush(SolicitudCobroBase):
-    telefono: str = Field(
-        ...,
-        pattern=r"^\d{10}$",
-        description="Número celular a 10 dígitos del comprador registrado en CoDi"
-    )
+    telefono: str = Field(..., pattern=r"^\d{10}$", description="Celular a 10 dígitos en CoDi")
 
 
 class SolicitudLinkPago(SolicitudCobroBase):
-    vigencia_minutos: int = Field(default=60, gt=0, description="Tiempo de vida del link en minutos")
+    vigencia_minutos: int = Field(default=10, gt=0, description="Tiempo de vida del link en minutos")
 
+async def obtener_pedido_backend(order_id: int) -> dict:
+    """Consulta el total real y estado del pedido en el backend principal."""
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(
+            f"{BACKEND_URL}/api/pagos/pedido/{order_id}",
+            headers={"X-API-Key": API_KEY_PAGOS},
+        )
+        if resp.status_code != 200:
+            raise HTTPException(status_code=resp.status_code, detail=resp.text)
+
+        pedido = resp.json()
+        if pedido.get("estado") != "pendiente_pago":
+            raise HTTPException(status_code=409, detail=f"El pedido está en estado '{pedido.get('estado')}'")
+        return pedido
+
+async def registrar_referencia_backend(order_id: int, cobro_id: str):
+    """Guarda el ID de cobro de Pey en la tabla pedidos."""
+    if not cobro_id:
+        return
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        await client.post(
+            f"{BACKEND_URL}/api/pagos/referencia",
+            headers={"X-API-Key": API_KEY_PAGOS},
+            json={"pedido_id": order_id, "referencia": str(cobro_id)},
+        )
 
 async def enviar_peticion_pey(endpoint: str, payload: dict) -> dict:
     if not PEY_API_KEY:
@@ -63,70 +85,92 @@ async def enviar_peticion_pey(endpoint: str, payload: dict) -> dict:
 
 @router.post("/codi/qr")
 async def crear_cobro_qr(datos: SolicitudCobroBase):
+    pedido = await obtener_pedido_backend(datos.order_id)
+    monto_real = float(pedido["total"])
     num_ref = f"{secrets.randbelow(10_000_000):07d}"
-    payload = {
-        "amount": datos.monto,
-        "concept": datos.concepto,
-        "expiration": 360,
-        "numRef": num_ref,
-        "metadata": {"orderId": datos.order_id},
-    }
 
-    data_pey = await enviar_peticion_pey("/codi/qr", payload)
+    data_pey = await enviar_peticion_pey(
+        "/codi/qr",
+        {
+            "amount": monto_real,
+            "concept": datos.concepto,
+            "expiration": 360,
+            "numRef": num_ref,
+            "metadata": {"orderId": str(datos.order_id)},
+        },
+    )
+
+    cobro_id = data_pey.get("id")
+    await registrar_referencia_backend(datos.order_id, cobro_id)
 
     return {
         "metodo": "CODI_QR",
-        "cobroId": data_pey.get("id"),
+        "cobroId": cobro_id,
         "numRef": num_ref,
+        "monto": monto_real,
         "qrString": data_pey.get("qrString"),
         "orderId": datos.order_id,
     }
 
-
 @router.post("/codi/push")
 async def crear_cobro_push(datos: SolicitudCobroPush):
+    pedido = await obtener_pedido_backend(datos.order_id)
+    monto_real = float(pedido["total"])
     num_ref = f"{secrets.randbelow(10_000_000):07d}"
-    payload = {
-        "amount": datos.monto,
-        "concept": datos.concepto,
-        "phoneNumber": datos.telefono,
-        "expiration": 360,
-        "numRef": num_ref,
-        "metadata": {"orderId": datos.order_id},
-    }
 
-    data_pey = await enviar_peticion_pey("/codi/pn", payload)
+    data_pey = await enviar_peticion_pey(
+        "/codi/pn",
+        {
+            "amount": monto_real,
+            "concept": datos.concepto,
+            "phoneNumber": datos.telefono,
+            "expiration": 360,
+            "numRef": num_ref,
+            "metadata": {"orderId": str(datos.order_id)},
+        },
+    )
+
+    cobro_id = data_pey.get("id")
+    await registrar_referencia_backend(datos.order_id, cobro_id)
 
     return {
         "metodo": "CODI_PUSH",
-        "cobroId": data_pey.get("id"),
+        "cobroId": cobro_id,
         "numRef": num_ref,
+        "monto": monto_real,
         "estado": data_pey.get("status", "ENVIADO"),
         "orderId": datos.order_id,
     }
-
 
 # Link de Pago
 
 
 @router.post("/link")
 async def crear_link_pago(datos: SolicitudLinkPago):
+    pedido = await obtener_pedido_backend(datos.order_id)
+    monto_real = float(pedido["total"])
     num_ref = f"{secrets.randbelow(10_000_000):07d}"
-    payload = {
-        "amount": datos.monto,
-        "concept": datos.concepto,
-        "expiration": datos.vigencia_minutos * 60,
-        "numRef": num_ref,
-        "clientReferenceId": datos.order_id,
-        "metadata": {"orderId": datos.order_id},
-    }
 
-    data_pey = await enviar_peticion_pey("/payment-link", payload)
+    data_pey = await enviar_peticion_pey(
+        "/payment-link",
+        {
+            "amount": monto_real,
+            "concept": datos.concepto,
+            "expiration": datos.vigencia_minutos * 60,
+            "numRef": num_ref,
+            "clientReferenceId": str(datos.order_id),
+            "metadata": {"orderId": str(datos.order_id)},
+        },
+    )
+
+    cobro_id = data_pey.get("id")
+    await registrar_referencia_backend(datos.order_id, cobro_id)
 
     return {
         "metodo": "PAYMENT_LINK",
-        "cobroId": data_pey.get("id"),
+        "cobroId": cobro_id,
         "numRef": num_ref,
+        "monto": monto_real,
         "urlPago": data_pey.get("url") or data_pey.get("paymentUrl") or data_pey.get("link"),
         "orderId": datos.order_id,
     }

@@ -2,12 +2,10 @@ import hashlib
 import hmac
 import json
 import os
-import secrets
 from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
-from database import get_db
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
@@ -72,8 +70,8 @@ async def procesar_pago_fallido(order_id: str | None):
             headers={"X-API-Key": API_KEY_PAGOS},
             json={"pedido_id": int(order_id)},
         ) 
+
 # El endpoint
-@router.post("/webhooks/pey")
 async def recibir_webhook_pey(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -104,12 +102,13 @@ async def recibir_webhook_pey(
 
     data = evento.get("data", evento)
     estado = str(data.get("status", "")).upper()
+    tx_id = data.get("transactionId") or data.get("codiQrId") or data.get("id")
+    order_id = data.get("clientReferenceId") or data.get("orderId") or data.get("metadata", {}).get("orderId")
+    monto_evento = data.get("amount")
 
-    if estado in ("PAID", "COMPLETED", "APPROVED", ""):
-        tx_id = data.get("transactionId") or data.get("codiQrId") or data.get("id")
-        order_id = data.get("clientReferenceId") or data.get("orderId") or data.get("metadata", {}).get("orderId")
-
-        if tx_id:
-            background_tasks.add_task(procesar_pago_confirmado, str(tx_id), order_id)
+    if estado in ("PAID", "COMPLETED", "APPROVED", "") and tx_id:
+        background_tasks.add_task(procesar_pago_confirmado, str(tx_id), order_id, monto_evento)
+    elif estado in ("FAILED", "EXPIRED", "CANCELLED", "REJECTED") and order_id:
+        background_tasks.add_task(procesar_pago_fallido, order_id)
 
     return {"recibido": True, "procesado": True}

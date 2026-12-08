@@ -1,7 +1,6 @@
 from fastapi import FastAPI
 from pagos import router as pagos_router
 from endpoint import router as webhooks_router
-from establecimientos import router as establecimientos_router
 
 app = FastAPI(
     title="API de Pagos CoDi - Yeison",
@@ -15,7 +14,6 @@ app.include_router(pagos_router)
 # Conecta la ruta del webhook (endpoint jaja)
 app.include_router(webhooks_router)
 
-app.include_router(establecimientos_router)
 
 @app.get("/", tags=["Estado"])
 def health_check():
