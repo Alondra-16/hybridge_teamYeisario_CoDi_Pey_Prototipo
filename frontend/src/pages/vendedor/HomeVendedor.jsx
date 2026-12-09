@@ -1,3 +1,4 @@
+import Pedidos from "./Pedidos";
 import React, { useRef, useState, useEffect } from "react";
 import MisProductos from "./MisProductos";
 import "./HomeVendedor.css";
@@ -50,7 +51,7 @@ function Header({ title, onBack, right }) {
   );
 }
 
-function Home({ onPublish, onProducts }) {
+function Home({ onPublish, onProducts, onOrders }) {
   const [mode, setMode] = useState("Vendedor");
   const [notice, setNotice] = useState("");
   const items = [
@@ -108,6 +109,8 @@ function Home({ onPublish, onProducts }) {
                 onClick={() => {
                   if (label === "Mis productos") {
                     onProducts();
+                  } else if (label === "Pedidos y recogidas") {
+                    onOrders();
                   } else {
                     setNotice(`${label}: sección de demostración`);
                   }
@@ -590,6 +593,7 @@ export default function App() {
           <Home
             onPublish={() => setScreen("publish")}
             onProducts={() => setScreen("products")}
+            onOrders={() => setScreen("orders")}
           />
         )}
 
@@ -601,7 +605,7 @@ export default function App() {
             onPublish={() => setScreen("publish")}
           />
         )}
-
+        {screen === "orders" && <Pedidos onBack={() => setScreen("home")} />}
         <div className="home-indicator" />
       </div>
     </div>

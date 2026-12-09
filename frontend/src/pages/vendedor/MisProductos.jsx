@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   ArrowLeft,
+  Camera,
   Plus,
   Pencil,
   Trash2,
@@ -17,12 +18,98 @@ export default function MisProductos({ onBack, onPublish }) {
     return JSON.parse(localStorage.getItem("biteback_products") || "[]");
   });
   const [editingProduct, setEditingProduct] = useState(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const requestRef = useRef(0);
+
+  const closeCamera = () => {
+    requestRef.current += 1;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setCameraOpen(false);
+    setCameraLoading(false);
+    setCameraReady(false);
+  };
+
+  useEffect(() => {
+    if (cameraOpen && videoRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [cameraOpen]);
+
+  useEffect(() => () => {
+    requestRef.current += 1;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
+
+  const openCamera = async () => {
+    if (!editingProduct || editingProduct.photos.length >= 3) return;
+    if (cameraLoading || cameraOpen) return;
+    const request = ++requestRef.current;
+    setCameraLoading(true);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Cámara no disponible en este contexto");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      if (request !== requestRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = stream;
+      setCameraReady(false);
+      setCameraOpen(true);
+    } catch (error) {
+      if (request === requestRef.current) {
+        alert("No se pudo abrir la cámara. Revisa los permisos o usa la galería.");
+      }
+    } finally {
+      if (request === requestRef.current) setCameraLoading(false);
+    }
+  };
+
+  const takePhoto = () => {
+    const video = videoRef.current;
+    if (!video?.videoWidth || !video.videoHeight || !editingProduct) return;
+    if (editingProduct.photos.length >= 3) return;
+    try {
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("No se pudo capturar la imagen");
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const photo = canvas.toDataURL("image/jpeg", 0.8);
+      setEditingProduct((prev) => prev && prev.photos.length < 3
+        ? { ...prev, photos: [...prev.photos, photo] }
+        : prev);
+      closeCamera();
+    } catch (error) {
+      alert("No se pudo capturar la fotografía. Inténtalo nuevamente.");
+    }
+  };
+
+  const cancelEdit = () => {
+    closeCamera();
+    setEditingProduct(null);
+  };
+
   const saveProducts = (updated) => {
     try {
       localStorage.setItem("biteback_products", JSON.stringify(updated));
       setProducts(updated);
+      return true;
     } catch (error) {
-      alert("No se pudieron guardar los cambios");
+      alert("No se pudieron guardar los cambios. Revisa el espacio disponible.");
+      return false;
     }
   };
 
@@ -47,7 +134,53 @@ export default function MisProductos({ onBack, onPublish }) {
   };
 
   const editProduct = (product) => {
-    setEditingProduct({ ...product });
+    setEditingProduct({
+      ...product,
+      photos: [...(product.photos || [])],
+    });
+  };
+  const addEditPhotos = async (e) => {
+    const files = Array.from(e.target.files || []);
+    const productId = editingProduct.id;
+    const available = 3 - editingProduct.photos.length;
+    e.target.value = "";
+
+    if (available <= 0) {
+      alert("Solo puedes agregar 3 fotografías");
+      return;
+    }
+
+    try {
+    const images = await Promise.all(
+      files.slice(0, available).map(
+        (file) =>
+          new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          }),
+      ),
+    );
+
+    setEditingProduct((prev) =>
+      prev && prev.id === productId
+        ? {
+            ...prev,
+            photos: [...prev.photos, ...images].slice(0, 3),
+          }
+        : prev,
+    );
+
+    } catch (error) {
+      alert("No se pudieron cargar las fotografías.");
+    }
+  };
+  const removeEditPhoto = (index) => {
+    setEditingProduct((prev) => ({
+      ...prev,
+      photos: prev.photos.filter((_, i) => i !== index),
+    }));
   };
 
   const saveEdit = () => {
@@ -57,6 +190,14 @@ export default function MisProductos({ onBack, onPublish }) {
     const original = Number(editingProduct.original);
     const price = Number(editingProduct.price);
     const units = Number(editingProduct.units);
+    const from = editingProduct.from || "";
+    const until = editingProduct.until || "";
+
+    const validTime = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (!validTime.test(from) || !validTime.test(until) || until <= from) {
+      alert("Selecciona un horario válido. La hora final debe ser posterior a la inicial.");
+      return;
+    }
 
     if (
       !name ||
@@ -73,7 +214,7 @@ export default function MisProductos({ onBack, onPublish }) {
       return;
     }
 
-    saveProducts(
+    const saved = saveProducts(
       products.map((item) =>
         item.id === editingProduct.id
           ? {
@@ -83,13 +224,15 @@ export default function MisProductos({ onBack, onPublish }) {
               original,
               price,
               units,
+              from,
+              until,
               discount: Math.round((1 - price / original) * 100),
             }
           : item,
       ),
     );
 
-    setEditingProduct(null);
+    if (saved) cancelEdit();
   };
 
   return (
@@ -190,7 +333,53 @@ export default function MisProductos({ onBack, onPublish }) {
         <div className="mp-edit-overlay">
           <div className="mp-edit-modal">
             <h2>Editar producto</h2>
+            <label>Fotografías del producto</label>
 
+            <div className="mp-edit-photos">
+              {editingProduct.photos.map((photo, index) => (
+                <div className="mp-edit-photo" key={index}>
+                  <img src={photo} alt={`Foto ${index + 1}`} />
+
+                  <button
+                    type="button"
+                    className="mp-remove-photo"
+                    onClick={() => removeEditPhoto(index)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {editingProduct.photos.length < 3 && (
+              <>
+              <button
+                type="button"
+                className="mp-add"
+                onClick={openCamera}
+                disabled={cameraLoading || cameraOpen}
+                style={{ marginBottom: 10 }}
+              >
+                <Camera size={18} />
+                {cameraLoading ? "Abriendo cámara..." : "Tomar foto"}
+              </button>
+              <label className="mp-upload-photo">
+                <Plus size={18} />
+                Subir desde galería
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={addEditPhotos}
+                  hidden
+                />
+              </label>
+              </>
+            )}
+
+            <p className="mp-photo-count">
+              {editingProduct.photos.length} de 3 fotografías
+            </p>
             <label>Nombre del producto</label>
             <input
               value={editingProduct.name}
@@ -256,6 +445,26 @@ export default function MisProductos({ onBack, onPublish }) {
               }
             />
 
+            <label htmlFor="mp-edit-from">Horario de recogida: desde</label>
+            <input
+              id="mp-edit-from"
+              type="time"
+              value={editingProduct.from || ""}
+              onChange={(e) =>
+                setEditingProduct((prev) => ({ ...prev, from: e.target.value }))
+              }
+            />
+
+            <label htmlFor="mp-edit-until">Horario de recogida: hasta</label>
+            <input
+              id="mp-edit-until"
+              type="time"
+              value={editingProduct.until || ""}
+              onChange={(e) =>
+                setEditingProduct((prev) => ({ ...prev, until: e.target.value }))
+              }
+            />
+
             <button type="button" className="mp-save-edit" onClick={saveEdit}>
               Guardar cambios
             </button>
@@ -263,8 +472,30 @@ export default function MisProductos({ onBack, onPublish }) {
             <button
               type="button"
               className="mp-cancel-edit"
-              onClick={() => setEditingProduct(null)}
+              onClick={cancelEdit}
             >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+      {cameraOpen && editingProduct && (
+        <div className="camera-overlay" style={{ zIndex: 10000 }}>
+          <div className="camera-modal" role="dialog" aria-modal="true" aria-label="Tomar fotografía">
+            <h2>Tomar fotografía</h2>
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="camera-video"
+              onCanPlay={() => setCameraReady(true)}
+            />
+            <button type="button" className="camera-capture" onClick={takePhoto} disabled={!cameraReady}>
+              <Camera size={22} />
+              Capturar foto
+            </button>
+            <button type="button" className="camera-cancel" onClick={closeCamera}>
               Cancelar
             </button>
           </div>

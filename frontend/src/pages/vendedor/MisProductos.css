@@ -243,3 +243,60 @@
   cursor: pointer;
   margin-top: 10px;
 }
+.mp-edit-photos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mp-edit-photo {
+  position: relative;
+  min-width: 0;
+}
+
+.mp-edit-photo img {
+  width: 100%;
+  height: 90px;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+
+.mp-remove-photo {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: #dc2626;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 25px;
+  height: 25px;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.mp-edit-modal .mp-upload-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  background: #f0fdf4;
+  border: 1px dashed #15803d;
+  border-radius: 12px;
+  color: #15803d;
+  cursor: pointer;
+}
+
+.mp-upload-photo input {
+  display: none;
+}
+
+.mp-photo-count {
+  font-size: 12px;
+  color: #6b7280;
+  text-align: right;
+  margin-bottom: 15px;
+}
