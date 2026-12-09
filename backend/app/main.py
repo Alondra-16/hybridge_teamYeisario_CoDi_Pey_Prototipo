@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db
-from .routers import auth, establecimientos, pagos, pedidos, productos
+from .routers import auth, carrito, establecimientos, pagos, pedidos, productos
+
 
 
 async def limpiar_expirados():
@@ -52,6 +53,7 @@ app.include_router(establecimientos.router, prefix="/api/establecimientos", tags
 app.include_router(productos.router, prefix="/api/productos", tags=["Productos"])
 app.include_router(pedidos.router, prefix="/api/pedidos", tags=["Pedidos"])
 app.include_router(pagos.router, prefix="/api/pagos", tags=["Pagos (uso interno)"])
+app.include_router(carrito.router, prefix="/api/carrito", tags=["Carrito"])
 
 
 @app.get("/api/health")

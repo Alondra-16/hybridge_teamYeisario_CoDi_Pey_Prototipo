@@ -87,3 +87,11 @@ class ConfirmarPagoIn(BaseModel):
 
 class PagoFallidoIn(BaseModel):
     pedido_id: int
+
+
+class CarritoCantidadIn(BaseModel):
+    cantidad: int = Field(ge=1, le=50)
+
+
+class CarritoCheckoutIn(BaseModel):
+    establecimiento_id: Optional[int] = None
