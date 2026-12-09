@@ -6,3 +6,6 @@ __pycache__/
 venv/
 .venv/
 notificaciones_pendientes.json
+.idea/
+cobros_qr.json
+codi-qr.png
