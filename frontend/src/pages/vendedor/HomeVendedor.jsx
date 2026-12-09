@@ -20,6 +20,7 @@ import {
   Check,
   Store,
   ShoppingBag,
+  AlertTriangle,
 } from "lucide-react";
 
 function StatusBar() {
@@ -53,8 +54,7 @@ function Header({ title, onBack, right }) {
   );
 }
 
-function Home({ onPublish, onProducts, onOrders, onSettings }) {
-  const [mode, setMode] = useState("Vendedor");
+function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
   const [notice, setNotice] = useState("");
   const items = [
     { icon: Package, label: "Mis productos" },
@@ -70,7 +70,7 @@ function Home({ onPublish, onProducts, onOrders, onSettings }) {
             type="button"
             className="icon-button"
             onClick={onSettings}
-            aria-label="Ajustes"
+            aria-label="Información de tienda"
           >
             <Settings size={20} />
           </button>
@@ -85,17 +85,11 @@ function Home({ onPublish, onProducts, onOrders, onSettings }) {
           <p>Buena comida. Nuevas oportunidades.</p>
         </section>
         <div className="mode-switch">
-          <button
-            className={mode === "Comprador" ? "selected" : ""}
-            onClick={() => setMode("Comprador")}
-          >
+          <button type="button" onClick={onBuyer}>
             <ShoppingBag size={17} />
             Comprador
           </button>
-          <button
-            className={mode === "Vendedor" ? "selected" : ""}
-            onClick={() => setMode("Vendedor")}
-          >
+          <button type="button" className="selected" aria-pressed={true}>
             <Store size={17} />
             Vendedor
           </button>
@@ -104,17 +98,11 @@ function Home({ onPublish, onProducts, onOrders, onSettings }) {
           <span className="plus-circle">
             <Plus size={22} />
           </span>
-          <strong>
-            {mode === "Vendedor" ? "Agregar productos" : "Explorar productos"}
-          </strong>
-          <small>
-            {mode === "Vendedor"
-              ? "Crea un paquete y dale una segunda oportunidad."
-              : "Encuentra comida deliciosa y evita el desperdicio."}
-          </small>
+          <strong>Agregar productos</strong>
+          <small>Crea un paquete y dale una segunda oportunidad.</small>
         </button>
         <section className="business">
-          <h2>{mode === "Vendedor" ? "Tu negocio" : "Tu cuenta"}</h2>
+          <h2>Tu negocio</h2>
           <div className="menu-list">
             {items.map(({ icon: Icon, label }) => (
               <button
@@ -157,6 +145,9 @@ function Publish({ onBack, onSettings, business, hidden }) {
   const [until, setUntil] = useState("21:00");
   const [photos, setPhotos] = useState([]);
   const [published, setPublished] = useState(false);
+  const [warning, setWarning] = useState(null);
+  const showWarning = (title, message, Icon = AlertTriangle) =>
+    setWarning({ title, message, Icon });
   const fileInput = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -182,7 +173,11 @@ function Publish({ onBack, onSettings, business, hidden }) {
   const saving = Math.max(0, Number(original || 0) - Number(price || 0));
   const openCamera = async () => {
     if (photos.length >= 3) {
-      alert("Solo puedes agregar 3 fotografías");
+      showWarning(
+        "Límite de fotografías alcanzado",
+        "Puedes agregar hasta 3 fotografías por paquete. Quita una para añadir otra.",
+        Camera,
+      );
       return;
     }
 
@@ -195,7 +190,11 @@ function Publish({ onBack, onSettings, business, hidden }) {
       streamRef.current = stream;
       setCameraOpen(true);
     } catch (error) {
-      alert("No se pudo acceder a la cámara. Revisa los permisos.");
+      showWarning(
+        "No se pudo acceder a la cámara",
+        "Revisa los permisos del navegador o sube una fotografía desde la galería.",
+        Camera,
+      );
     }
   };
 
@@ -238,7 +237,18 @@ function Publish({ onBack, onSettings, business, hidden }) {
     );
   };
   const addPhotos = (e) => {
-    const selected = [...(e.target.files || [])].slice(0, 3 - photos.length);
+    const files = [...(e.target.files || [])];
+    e.target.value = "";
+    const available = 3 - photos.length;
+    if (files.length > available) {
+      showWarning(
+        "Límite de fotografías alcanzado",
+        "Solo puedes tener 3 fotografías. Selecciona una cantidad menor o elimina alguna de las actuales.",
+        Camera,
+      );
+      return;
+    }
+    const selected = files;
     setPhotos((old) => [
       ...old,
       ...selected.map((file) => ({ file, url: URL.createObjectURL(file) })),
@@ -251,12 +261,20 @@ function Publish({ onBack, onSettings, business, hidden }) {
     e.preventDefault();
 
     if (!business.name?.trim() || !business.address?.trim()) {
-      alert("Configura el nombre y la dirección del negocio antes de publicar.");
+      showWarning(
+        "Completa la información de tu negocio",
+        "Configura el nombre y la dirección en Ajustes antes de publicar.",
+        Store,
+      );
       return;
     }
 
     if (!name.trim()) {
-      alert("Escribe el nombre del producto");
+      showWarning(
+        "Completa el nombre del producto",
+        "Escribe un nombre para identificar tu paquete.",
+        Package,
+      );
       return;
     }
 
@@ -267,17 +285,28 @@ function Publish({ onBack, onSettings, business, hidden }) {
       !Number.isFinite(Number(original)) ||
       !Number.isFinite(Number(price))
     ) {
-      alert("Revisa los precios del producto");
+      showWarning(
+        "Revisa los precios",
+        "Ambos precios deben ser mayores que cero y el precio con descuento no puede superar al original.",
+      );
       return;
     }
 
     if (!Number.isInteger(Number(units)) || Number(units) <= 0) {
-      alert("Agrega una cantidad válida de productos");
+      showWarning(
+        "Revisa las unidades disponibles",
+        "Agrega una cantidad entera mayor que cero.",
+        Package,
+      );
       return;
     }
 
     if (photos.length === 0) {
-      alert("Agrega al menos una fotografía");
+      showWarning(
+        "¡Falta una fotografía!",
+        "Agrega al menos una fotografía de tu paquete antes de publicar la oferta.",
+        Camera,
+      );
       return;
     }
 
@@ -324,21 +353,36 @@ function Publish({ onBack, onSettings, business, hidden }) {
       setPublished(true);
     } catch (error) {
       console.error(error);
-      alert("No se pudo guardar el producto. Revisa el espacio disponible.");
+      showWarning(
+        "No se pudo guardar la oferta",
+        "Revisa el espacio de almacenamiento disponible e inténtalo nuevamente.",
+      );
     }
   };
 
   return (
     <div style={{ display: hidden ? "none" : "contents" }}>
       <div className="publish-header">
-        <Header title="Publicar paquete de comida" onBack={onBack} right={
-          <button type="button" className="icon-button" onClick={() => { closeCamera(); onSettings(); }} aria-label="Ajustes">
-            <Settings size={20} />
-          </button>
-        } />
+        <Header
+          title="Publicar paquete de comida"
+          onBack={onBack}
+          right={
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => {
+                closeCamera();
+                onSettings();
+              }}
+              aria-label="Ajustes"
+            >
+              <Settings size={20} />
+            </button>
+          }
+        />
         <span className="draft">BORRADOR</span>
       </div>
-      <form className="publish-scroll" onSubmit={submit}>
+      <form className="publish-scroll" onSubmit={submit} noValidate>
         <section className="form-section">
           <div className="section-heading">
             <h2>Fotos del paquete</h2>
@@ -386,7 +430,17 @@ function Publish({ onBack, onSettings, business, hidden }) {
           <button
             type="button"
             className="gallery-link"
-            onClick={() => fileInput.current?.click()}
+            onClick={() => {
+              if (photos.length >= 3) {
+                showWarning(
+                  "Límite de fotografías alcanzado",
+                  "Quita una fotografía para agregar otra.",
+                  Camera,
+                );
+              } else {
+                fileInput.current?.click();
+              }
+            }}
           >
             <ImagePlus size={17} />
             Subir desde galería
@@ -523,7 +577,10 @@ function Publish({ onBack, onSettings, business, hidden }) {
         <section className="form-section location-section">
           <h2>Ubicación de recogida</h2>
           {!hidden && validPoint(business.latitude, business.longitude) ? (
-            <MapaUbicacion latitude={business.latitude} longitude={business.longitude} />
+            <MapaUbicacion
+              latitude={business.latitude}
+              longitude={business.longitude}
+            />
           ) : (
             <div className="map-placeholder">
               <MapPin size={30} />
@@ -532,10 +589,16 @@ function Publish({ onBack, onSettings, business, hidden }) {
           )}
           <div className="address">
             <b>{business.name || "Negocio sin configurar"}</b>
-            <span>{business.address || "Agrega una dirección en Ajustes"}</span>
+            <span>
+              {business.address ||
+                "Agrega una dirección en Información de tienda"}
+            </span>
             <button
               type="button"
-              onClick={() => { closeCamera(); onSettings(); }}
+              onClick={() => {
+                closeCamera();
+                onSettings();
+              }}
             >
               Cambiar ubicación
             </button>
@@ -596,6 +659,35 @@ function Publish({ onBack, onSettings, business, hidden }) {
           Publicar oferta <ChevronRight size={20} />
         </button>
       </div>
+      {warning && !hidden && (
+        <div className="bb-publish-warning-overlay">
+          <div
+            className="bb-publish-warning-card"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="bb-warning-title"
+            aria-describedby="bb-warning-message"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setWarning(null);
+            }}
+          >
+            <span className="bb-publish-warning-icon">
+              <warning.Icon size={30} aria-hidden="true" />
+            </span>
+            <h2 id="bb-warning-title">{warning.title}</h2>
+            <p id="bb-warning-message">{warning.message}</p>
+            {warning.title === "¡Falta una fotografía!" && (
+              <div className="bb-publish-warning-tip">
+                <ImagePlus size={20} aria-hidden="true" /> Una buena fotografía
+                ayuda a los compradores a elegir tu producto.
+              </div>
+            )}
+            <button type="button" autoFocus onClick={() => setWarning(null)}>
+              Entendido
+            </button>
+          </div>
+        </div>
+      )}
       {published && (
         <div className="success-overlay">
           <div className="success-card">
@@ -603,9 +695,14 @@ function Publish({ onBack, onSettings, business, hidden }) {
               <Check size={26} />
             </span>
             <h2>¡Oferta lista!</h2>
-            <p>Tu paquete “{name}” quedó preparado en esta demostración.</p>
-            <button onClick={() => setPublished(false)}>
-              Continuar editando
+            <p>Tu paquete “{name}” se ha publicado correctamente.</p>
+            <button
+              onClick={() => {
+                setPublished(false);
+                onBack();
+              }}
+            >
+              Cerrar
             </button>
           </div>
         </div>
@@ -614,7 +711,7 @@ function Publish({ onBack, onSettings, business, hidden }) {
   );
 }
 
-export default function App() {
+export default function HomeVendedor({ setRole }) {
   const [screen, setScreen] = useState("home");
   const [business, setBusiness] = useState(loadBusiness);
   const [settingsFrom, setSettingsFrom] = useState("home");
@@ -640,10 +737,12 @@ export default function App() {
             onProducts={() => setScreen("products")}
             onOrders={() => setScreen("orders")}
             onSettings={() => openSettings("home")}
+            onBuyer={() => setRole("comprador")}
           />
         )}
 
-        {(screen === "publish" || (screen === "settings" && settingsFrom === "publish")) && (
+        {(screen === "publish" ||
+          (screen === "settings" && settingsFrom === "publish")) && (
           <Publish
             onBack={() => setScreen("home")}
             onSettings={() => openSettings("publish")}

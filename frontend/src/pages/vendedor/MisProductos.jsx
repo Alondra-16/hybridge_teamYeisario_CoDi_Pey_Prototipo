@@ -5,6 +5,7 @@ import {
   Plus,
   Pencil,
   Trash2,
+  CheckCircle,
   Package,
   Clock,
   Pause,
@@ -17,6 +18,8 @@ export default function MisProductos({ onBack, onPublish }) {
   const [products, setProducts] = useState(() => {
     return JSON.parse(localStorage.getItem("biteback_products") || "[]");
   });
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [deletedProduct, setDeletedProduct] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
@@ -114,10 +117,28 @@ export default function MisProductos({ onBack, onPublish }) {
   };
 
   const deleteProduct = (id) => {
-    if (window.confirm("¿Deseas eliminar este producto?")) {
-      saveProducts(products.filter((product) => product.id !== id));
+    setProductToDelete(products.find((product) => product.id === id) || null);
+  };
+
+  const confirmDelete = () => {
+    if (!productToDelete) return;
+    if (saveProducts(products.filter((product) => product.id !== productToDelete.id))) {
+      setDeletedProduct(productToDelete);
+      setProductToDelete(null);
     }
   };
+
+  useEffect(() => {
+    if (!productToDelete && !deletedProduct) return;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setProductToDelete(null);
+        setDeletedProduct(null);
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [productToDelete, deletedProduct]);
 
   const toggleStatus = (id) => {
     saveProducts(
@@ -329,6 +350,32 @@ export default function MisProductos({ onBack, onPublish }) {
           </div>
         </article>
       ))}
+      {productToDelete && (
+        <div className="mp-delete-overlay" onClick={() => setProductToDelete(null)}>
+          <div className="mp-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="mp-delete-title" aria-describedby="mp-delete-desc" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-delete-icon"><Trash2 size={32} /></div>
+            <h2 id="mp-delete-title">¿Eliminar publicación?</h2>
+            <p id="mp-delete-desc">¿Estás seguro de que deseas eliminar este producto?</p>
+            <div className="mp-delete-detail">
+              <strong>{productToDelete.name}</strong>
+              <b>${Number(productToDelete.price).toFixed(2)}</b>
+            </div>
+            <p className="mp-delete-warning">Esta acción no se puede deshacer.</p>
+            <button type="button" className="mp-confirm-delete" onClick={confirmDelete}><Trash2 size={18} /> Eliminar publicación</button>
+            <button type="button" className="mp-dismiss-delete" autoFocus onClick={() => setProductToDelete(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {deletedProduct && (
+        <div className="mp-delete-overlay" onClick={() => setDeletedProduct(null)}>
+          <div className="mp-delete-modal" role="dialog" aria-modal="true" aria-labelledby="mp-deleted-title" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-delete-icon mp-delete-success"><CheckCircle size={36} /></div>
+            <h2 id="mp-deleted-title">¡Publicación eliminada!</h2>
+            <p>Tu producto “{deletedProduct.name}” se ha eliminado correctamente de tu lista de publicaciones.</p>
+            <button type="button" className="mp-close-success" autoFocus onClick={() => setDeletedProduct(null)}>Cerrar</button>
+          </div>
+        </div>
+      )}
       {editingProduct && (
         <div className="mp-edit-overlay">
           <div className="mp-edit-modal">

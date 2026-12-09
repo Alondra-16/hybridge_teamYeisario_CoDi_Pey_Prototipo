@@ -644,3 +644,36 @@ button {
   padding: 12px;
   cursor: pointer;
 }
+
+
+/* Advertencias de publicación de Bite Back */
+.bb-publish-warning-overlay {
+  position: absolute; inset: 0; z-index: 11000;
+  background: #11182780; display: grid; place-items: center; padding: 24px;
+}
+.bb-publish-warning-card {
+  width: 100%; max-width: 320px; max-height: 100%; overflow-y: auto;
+  background: white; border-radius: 20px; padding: 24px;
+  text-align: center; box-shadow: 0 16px 50px #0003;
+  animation: bb-warning-enter .2s ease-out;
+}
+.bb-publish-warning-icon {
+  display: grid; place-items: center; margin: 0 auto 14px;
+  width: 60px; height: 60px; border-radius: 50%;
+  background: #fef3c7; color: #b45309;
+}
+.bb-publish-warning-card h2 { color: #183b2b; font-size: 21px; margin: 0 0 10px; }
+.bb-publish-warning-card p { color: #6b7280; font-size: 13px; line-height: 1.6; margin: 0 0 16px; }
+.bb-publish-warning-tip {
+  display: flex; align-items: center; gap: 9px; text-align: left;
+  background: #f0fdf4; color: #166534; border-radius: 12px;
+  padding: 12px; font-size: 12px; line-height: 1.5; margin-bottom: 16px;
+}
+.bb-publish-warning-tip svg { flex-shrink: 0; }
+.bb-publish-warning-card button {
+  width: 100%; border: 0; border-radius: 12px; background: #15803d;
+  color: white; padding: 13px; font-weight: 600;
+}
+.bb-publish-warning-card button:focus-visible { outline: 3px solid #86efac; outline-offset: 3px; }
+@keyframes bb-warning-enter { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bb-publish-warning-card { animation: none; } }
