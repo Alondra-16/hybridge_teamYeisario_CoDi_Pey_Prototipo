@@ -1,3 +1,5 @@
+import MapaUbicacion, { validPoint } from "./MapaUbicacion";
+import Ajustes, { loadBusiness } from "./Ajustes";
 import Pedidos from "./Pedidos";
 import React, { useRef, useState, useEffect } from "react";
 import MisProductos from "./MisProductos";
@@ -51,7 +53,7 @@ function Header({ title, onBack, right }) {
   );
 }
 
-function Home({ onPublish, onProducts, onOrders }) {
+function Home({ onPublish, onProducts, onOrders, onSettings }) {
   const [mode, setMode] = useState("Vendedor");
   const [notice, setNotice] = useState("");
   const items = [
@@ -61,7 +63,19 @@ function Home({ onPublish, onProducts, onOrders }) {
   ];
   return (
     <>
-      <Header title="Inicio" />
+      <Header
+        title="Inicio"
+        right={
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onSettings}
+            aria-label="Ajustes"
+          >
+            <Settings size={20} />
+          </button>
+        }
+      />
       <main className="home-content">
         <section className="brand">
           <div className="brand-mark">
@@ -111,6 +125,8 @@ function Home({ onPublish, onProducts, onOrders }) {
                     onProducts();
                   } else if (label === "Pedidos y recogidas") {
                     onOrders();
+                  } else if (label === "Ajustes") {
+                    onSettings();
                   } else {
                     setNotice(`${label}: sección de demostración`);
                   }
@@ -131,7 +147,7 @@ function Home({ onPublish, onProducts, onOrders }) {
   );
 }
 
-function Publish({ onBack }) {
+function Publish({ onBack, onSettings, business, hidden }) {
   const [name, setName] = useState("Caja sorpresa de panadería");
   const [category, setCategory] = useState("Panadería");
   const [original, setOriginal] = useState("150");
@@ -234,6 +250,11 @@ function Publish({ onBack }) {
   const submit = async (e) => {
     e.preventDefault();
 
+    if (!business.name?.trim() || !business.address?.trim()) {
+      alert("Configura el nombre y la dirección del negocio antes de publicar.");
+      return;
+    }
+
     if (!name.trim()) {
       alert("Escribe el nombre del producto");
       return;
@@ -284,6 +305,10 @@ function Publish({ onBack }) {
         from,
         until,
         photos: images,
+        businessName: business.name.trim(),
+        pickupAddress: business.address.trim(),
+        pickupLatitude: business.latitude ?? null,
+        pickupLongitude: business.longitude ?? null,
         status: "Disponible",
         createdAt: new Date().toISOString(),
       };
@@ -304,9 +329,13 @@ function Publish({ onBack }) {
   };
 
   return (
-    <>
+    <div style={{ display: hidden ? "none" : "contents" }}>
       <div className="publish-header">
-        <Header title="Publicar paquete de comida" onBack={onBack} />
+        <Header title="Publicar paquete de comida" onBack={onBack} right={
+          <button type="button" className="icon-button" onClick={() => { closeCamera(); onSettings(); }} aria-label="Ajustes">
+            <Settings size={20} />
+          </button>
+        } />
         <span className="draft">BORRADOR</span>
       </div>
       <form className="publish-scroll" onSubmit={submit}>
@@ -493,16 +522,20 @@ function Publish({ onBack }) {
 
         <section className="form-section location-section">
           <h2>Ubicación de recogida</h2>
-          <div className="map-placeholder">
-            <MapPin size={30} />
-            <span>Punto de recogida</span>
-          </div>
+          {!hidden && validPoint(business.latitude, business.longitude) ? (
+            <MapaUbicacion latitude={business.latitude} longitude={business.longitude} />
+          ) : (
+            <div className="map-placeholder">
+              <MapPin size={30} />
+              <span>Selecciona el punto de recogida en Ajustes</span>
+            </div>
+          )}
           <div className="address">
-            <b>Panadería La Espiga</b>
-            <span>Colima 145, Roma Norte, CDMX</span>
+            <b>{business.name || "Negocio sin configurar"}</b>
+            <span>{business.address || "Agrega una dirección en Ajustes"}</span>
             <button
               type="button"
-              onClick={() => alert("Aquí podrás seleccionar otra ubicación.")}
+              onClick={() => { closeCamera(); onSettings(); }}
             >
               Cambiar ubicación
             </button>
@@ -577,12 +610,24 @@ function Publish({ onBack }) {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 export default function App() {
   const [screen, setScreen] = useState("home");
+  const [business, setBusiness] = useState(loadBusiness);
+  const [settingsFrom, setSettingsFrom] = useState("home");
+
+  const openSettings = (from) => {
+    setSettingsFrom(from);
+    setScreen("settings");
+  };
+
+  const closeSettings = () => {
+    setBusiness(loadBusiness());
+    setScreen(settingsFrom);
+  };
 
   return (
     <div className="app-shell">
@@ -594,10 +639,18 @@ export default function App() {
             onPublish={() => setScreen("publish")}
             onProducts={() => setScreen("products")}
             onOrders={() => setScreen("orders")}
+            onSettings={() => openSettings("home")}
           />
         )}
 
-        {screen === "publish" && <Publish onBack={() => setScreen("home")} />}
+        {(screen === "publish" || (screen === "settings" && settingsFrom === "publish")) && (
+          <Publish
+            onBack={() => setScreen("home")}
+            onSettings={() => openSettings("publish")}
+            business={business}
+            hidden={screen !== "publish"}
+          />
+        )}
 
         {screen === "products" && (
           <MisProductos
@@ -606,6 +659,7 @@ export default function App() {
           />
         )}
         {screen === "orders" && <Pedidos onBack={() => setScreen("home")} />}
+        {screen === "settings" && <Ajustes onBack={closeSettings} />}
         <div className="home-indicator" />
       </div>
     </div>

@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 
 import "./Pedidos.css";
+import EscanerQR, { pickupCode } from "./EscanerQR";
+import { ScanLine } from "lucide-react";
 
 const demoOrders = [
   {
@@ -33,6 +35,7 @@ const demoOrders = [
 
 export default function Pedidos({ onBack }) {
   const [filter, setFilter] = useState("Todos");
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [orderToConfirm, setOrderToConfirm] = useState(null);
   const [deliveredOrder, setDeliveredOrder] = useState(null);
 
@@ -67,6 +70,17 @@ export default function Pedidos({ onBack }) {
       setOrderToConfirm(null);
     }
   };
+  const verifyPickup = (code) => {
+    if (!code.startsWith("BITEBACK-RECOGIDA:")) return "Código desconocido. Utiliza un QR de recogida de Bite Back.";
+    const order = orders.find(o => pickupCode(o.id) === code);
+    if (!order) return "No se encontró el pedido.";
+    if (typeof scannerOpen === "string" && order.id !== scannerOpen) return "El código corresponde a otro pedido.";
+    if (order.status === "Entregado") return "Este pedido ya fue entregado.";
+    if (order.status !== "Listo") return "El pedido todavía no está listo.";
+    setScannerOpen(false);
+    setOrderToConfirm(order);
+    return null;
+  };
   const filteredOrders = orders.filter(
     (order) => filter === "Todos" || order.status === filter,
   );
@@ -81,6 +95,7 @@ export default function Pedidos({ onBack }) {
       </header>
 
       <p className="pd-demo">Pedidos de demostración</p>
+      <button type="button" className="pd-action bb-qr-trigger" onClick={() => setScannerOpen(true)}><ScanLine size={20} /> Escanear QR de recogida</button>
 
       <div className="pd-summary">
         {["Pendiente", "Listo", "Entregado"].map((status) => (
@@ -158,9 +173,9 @@ export default function Pedidos({ onBack }) {
           {order.status === "Listo" && (
             <button
               className="pd-action"
-              onClick={() => setOrderToConfirm(order)}
+              onClick={() => setScannerOpen(order.id)}
             >
-              Confirmar entrega
+              Verificar recogida
             </button>
           )}
 
@@ -172,6 +187,8 @@ export default function Pedidos({ onBack }) {
           )}
         </article>
       ))}
+
+      {scannerOpen && <EscanerQR orders={orders} onVerify={verifyPickup} onClose={() => setScannerOpen(false)} />}
 
       {orderToConfirm && (
         <div
