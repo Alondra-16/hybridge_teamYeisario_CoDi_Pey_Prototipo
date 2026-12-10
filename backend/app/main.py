@@ -5,8 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import db
+from .config import FRONTEND_ORIGINS
 from .routers import auth, carrito, establecimientos, pagos, pedidos, productos
-
 
 
 async def limpiar_expirados():
@@ -40,10 +40,16 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="API Excedentes", version="1.0", lifespan=lifespan)
 
-# abierto para el hackathon, luego se limita
+origins = (
+    ["*"]
+    if FRONTEND_ORIGINS.strip() == "*"
+    else [o.strip() for o in FRONTEND_ORIGINS.split(",") if o.strip()]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )

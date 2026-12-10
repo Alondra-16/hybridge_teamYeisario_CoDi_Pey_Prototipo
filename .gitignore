@@ -5,7 +5,10 @@ __pycache__/
 *.pyc
 venv/
 .venv/
-notificaciones_pendientes.json
 .idea/
+# Archivos temporales generados por pruebas locales de CoDi / Pey
 cobros_qr.json
+notificaciones_pendientes.json
 codi-qr.png
+qr_swagger.png
+*.png

@@ -1,9 +1,10 @@
 from decimal import Decimal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import db
-from ..config import MINUTOS_RESERVA
+from ..config import MINUTOS_RESERVA, PAGOS_SERVICE_URL
 from ..schemas import CarritoCantidadIn, CarritoCheckoutIn, ItemIn
 from ..seguridad import comprador
 from .pedidos import RESERVAR_SQL
@@ -264,5 +265,34 @@ async def checkout(body: CarritoCheckoutIn | None = None, user: dict = Depends(c
                 user["id"],
                 productos_procesados,
             )
+
+        # Aquí ya terminó `async with conn.transaction():` y seguimos dentro de `async with db.pool.acquire() as conn:`
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            for p in pedidos_creados:
+                try:
+                    resp_qr = await client.post(
+                        f"{PAGOS_SERVICE_URL}/pagos/codi/qr",
+                        json={
+                            "order_id": p["pedido_id"],
+                            "monto": float(p["total"]),
+                            "concepto": f"BiteBack #{p['pedido_id']}"[:35],
+                        },
+                    )
+                    resp_qr.raise_for_status()
+                    data_qr = resp_qr.json()
+
+                    cobro_id = data_qr.get("cobroId") or data_qr.get("cobro_id")
+                    if cobro_id:
+                        await conn.execute(
+                            "UPDATE pedidos SET referencia_pago = $1 WHERE id = $2",
+                            cobro_id,
+                            p["pedido_id"],
+                        )
+
+                    p["referencia_pago"] = cobro_id
+                    p["pago"] = data_qr
+                except Exception as exc:
+                    p["pago"] = None
+                    p["pago_error"] = f"No se pudo generar el QR automático: {exc}"
 
     return {"pedidos": pedidos_creados}

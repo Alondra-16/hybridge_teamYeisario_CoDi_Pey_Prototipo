@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException # Importa herramientas para crear r
 from pydantic import BaseModel, Field # Importa herramientas para crear modelos de datos y campos en una API FastAPI.
 from Generar_QR import *
 
-#Ubica la carpeta donde se encuentra este archivo y carga las variables definidas en el archivo
+#Ubica la carpeta donde se encuentra este archivo y carga las variables definidas en el archivo .env
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=BASE_DIR / ".env")
 
