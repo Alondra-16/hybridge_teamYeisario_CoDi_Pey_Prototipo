@@ -79,3 +79,13 @@ CREATE OR REPLACE FUNCTION descuento_actual(caduca TIMESTAMPTZ) RETURNS INT AS $
         ELSE 30
     END;
 $$ LANGUAGE sql STABLE;
+
+CREATE TABLE IF NOT EXISTS carrito_items (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    producto_id BIGINT NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    cantidad INT NOT NULL CHECK (cantidad > 0),
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (usuario_id, producto_id)
+);
+CREATE INDEX IF NOT EXISTS idx_carrito_usuario ON carrito_items(usuario_id);
