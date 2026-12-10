@@ -98,12 +98,10 @@ def guardar_cobros(ruta: Path, registros: dict) -> None:
     )
 
 #toma el valor de x-pey-signature o webhook-signature y extrae el código final aunque venga con prefijos como v1
-def extraer_firma_hmac(valor_header: str) -> str:
+def extraer_firma_hmac(valor_header: str | None) -> str:
+    if not valor_header:
+        return ""
     limpio = valor_header.strip().removeprefix("sha256=")
-    # Si el header trae formato tipo "t=12345,v1=abc123...", toma el último segmento tras "="
-    if "=" in limpio:
-        candidato = limpio.rsplit("=", 1)[-1].strip()
-        return candidato or limpio
     return limpio
 
 def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
