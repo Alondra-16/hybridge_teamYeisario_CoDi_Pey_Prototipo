@@ -1,8 +1,14 @@
-import { ShoppingBasket } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import Header from '../../components/compartido/Header'
-import SelectorRol from '../../components/compartido/SelectorRol'
-import TarjetaAccion from '../../components/compartido/TarjetaAccion'
+
+import {
+  ShoppingBasket,
+  ShoppingBag,
+  Store,
+  ChevronRight,
+  Menu,
+  Settings
+} from 'lucide-react'
+
 import './Home.css'
 
 function Home({ role, setRole }) {
@@ -10,23 +16,94 @@ function Home({ role, setRole }) {
 
   return (
     <>
-      <Header title="Inicio" />
+      <header className="header">
 
-      <section className="home-content">
+        <button className="icon-button" aria-label="Menú">
+          <Menu size={20} />
+        </button>
 
-        <h2>Bite Back</h2>
-        <p>Buena comida. Nuevas oportunidades.</p>
+        <strong>Inicio</strong>
 
-        <SelectorRol role={role} setRole={setRole} />
+        <button className="icon-button" aria-label="Ajustes">
+          <Settings size={20} />
+        </button>
 
-        <TarjetaAccion
-          titulo="Explorar productos"
-          descripcion="Rescata alimentos deliciosos a precios increíbles."
-          icono={<ShoppingBasket size={24} />}
+      </header>
+
+      <main className="home-content buyer-home">
+
+        <section className="brand">
+          <div className="brand-mark">
+            <span>Bite</span>
+            <b>·Back</b>
+          </div>
+
+          <p>Buena comida. Nuevas oportunidades.</p>
+        </section>
+
+        <div className="mode-switch">
+
+          <button
+            type="button"
+            className="selected"
+            aria-pressed={true}
+          >
+            <ShoppingBag size={17} />
+            Comprador
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRole('vendedor')}
+          >
+            <Store size={17} />
+            Vendedor
+          </button>
+
+        </div>
+
+        <button
+          className="add-card"
           onClick={() => navigate('/explorar')}
-        />
+        >
+          <span className="plus-circle">
+            <ShoppingBasket size={22} />
+          </span>
 
-      </section>
+          <strong>Explorar productos</strong>
+
+          <small>
+            Rescata alimentos a precios increíbles.
+          </small>
+        </button>
+
+        <section className="business">
+
+          <h2>Tu experiencia</h2>
+
+          <div className="menu-list">
+
+            <button
+              className="menu-row"
+              onClick={() => navigate('/carrito')}
+            >
+              <span className="menu-icon">
+                <ShoppingBag size={18} />
+              </span>
+
+              <span>Mi carrito</span>
+
+              <ChevronRight
+                size={17}
+                className="chevron"
+              />
+            </button>
+
+          </div>
+
+        </section>
+
+      </main>
     </>
   )
 }

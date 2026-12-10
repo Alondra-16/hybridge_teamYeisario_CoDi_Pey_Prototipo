@@ -1,7 +1,134 @@
-.mobile-app {
+body {
+  margin: 0;
+  min-width: 320px;
+  font-family: Inter, system-ui, sans-serif;
+  background: #eef1ef;
+}
+
+#root {
   width: 100%;
-  max-width: 390px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  background-color: var(--color-background);
+  min-height: 100vh;
+}
+
+/* Paleta general de Bite Back */
+
+.phone {
+  --bb-primary: #15803D;
+  --bb-background: #E3F0E3;
+  --bb-header: #EFF6ED;
+  --bb-surface: #F2F7EF;
+  --bb-selector: #D1E4D1;
+  --bb-border: #C9DCC9;
+}
+
+/* Contenedor del comprador */
+
+.comprador-screen {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: none;
+}
+
+.comprador-screen::-webkit-scrollbar {
+  display: none;
+}
+
+.comprador-screen > .header {
+  flex-shrink: 0;
+}
+
+.comprador-phone .home-indicator {
+  z-index: 50;
+}
+
+/* Fondo de ambos roles */
+
+.app-shell .phone,
+.phone .comprador-screen,
+.phone .home-content,
+.comprador-phone .buyer-home {
+  background: var(--bb-background);
+}
+
+/* Encabezados */
+
+.phone .status,
+.phone .header {
+  background: var(--bb-header);
+}
+
+.phone .icon-button {
+  background: var(--bb-selector);
+  color: #374151;
+}
+
+/* Logo */
+
+.phone .brand-mark {
+  color: var(--bb-primary);
+}
+
+/* Selector de roles */
+
+.phone .mode-switch {
+  background: var(--bb-selector);
+}
+
+.phone .mode-switch button.selected {
+  background: var(--bb-surface);
+  color: var(--bb-primary);
+}
+
+/* Tarjeta de acción principal */
+
+.phone .add-card {
+  background: var(--bb-primary);
+  color: white;
+  box-shadow: 0 4px 12px #15803D24;
+}
+
+.phone .add-card:hover {
+  background: #166C35;
+}
+
+.phone .plus-circle {
+  background: var(--bb-surface);
+  color: var(--bb-primary);
+}
+
+/* Menús */
+
+.phone .menu-list {
+  background: var(--bb-surface);
+  border-color: var(--bb-border);
+}
+
+.phone .menu-row {
+  background: var(--bb-surface);
+}
+
+.phone .menu-row + .menu-row {
+  border-top-color: #DFEADF;
+}
+
+.phone .menu-row:hover {
+  background: #E7F0E3;
+}
+
+.phone .menu-icon {
+  background: var(--bb-background);
+  color: var(--bb-primary);
+}
+
+/* Adaptación para celulares */
+
+@media (max-width: 430px) {
+  .comprador-phone {
+    min-height: 0;
+    height: 100dvh;
+  }
 }

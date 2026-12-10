@@ -8,8 +8,30 @@ import Home from './pages/consumidor/Home'
 import Explorar from './pages/consumidor/Explorar'
 import Carrito from './pages/consumidor/Carrito'
 import Login from './pages/consumidor/Login'
+import HomeVendedor from './pages/vendedor/HomeVendedor'
 
 import './App.css'
+
+function MarcoComprador({ children }) {
+  return (
+    <div className="app-shell comprador-shell">
+      <div className="phone comprador-phone">
+
+        <div className="status">
+          <span>9:41</span>
+          <span className="status-icons">●●●　◖　▰</span>
+        </div>
+
+        <div className="comprador-screen">
+          {children}
+        </div>
+
+        <div className="home-indicator" />
+
+      </div>
+    </div>
+  )
+}
 
 function App() {
   const [role, setRole] = useState('comprador')
@@ -18,24 +40,49 @@ function App() {
     <BrowserRouter>
       <AuthProvider>
         <CarritoProvider>
+          <Routes>
 
-          <main className="mobile-app">
-            <Routes>
+            <Route
+              path="/"
+              element={
+                role === 'vendedor' ? (
+                  <HomeVendedor role={role} setRole={setRole} />
+                ) : (
+                  <MarcoComprador>
+                    <Home role={role} setRole={setRole} />
+                  </MarcoComprador>
+                )
+              }
+            />
 
-              <Route
-                path="/"
-                element={
-                  <Home role={role} setRole={setRole} />
-                }
-              />
+            <Route
+              path="/explorar"
+              element={
+                <MarcoComprador>
+                  <Explorar />
+                </MarcoComprador>
+              }
+            />
 
-              <Route path="/explorar" element={<Explorar />} />
-              <Route path="/carrito" element={<Carrito />} />
-              <Route path="/login" element={<Login />} />
+            <Route
+              path="/carrito"
+              element={
+                <MarcoComprador>
+                  <Carrito />
+                </MarcoComprador>
+              }
+            />
 
-            </Routes>
-          </main>
+            <Route
+              path="/login"
+              element={
+                <MarcoComprador>
+                  <Login />
+                </MarcoComprador>
+              }
+            />
 
+          </Routes>
         </CarritoProvider>
       </AuthProvider>
     </BrowserRouter>
