@@ -5,8 +5,9 @@ async function solicitud(ruta, token, opciones = {}) {
     ...opciones,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    }
+      Authorization: `Bearer ${token}`,
+      ...opciones.headers,
+    },
   })
 
   const datos = await respuesta.json()
@@ -28,9 +29,9 @@ export function crearPedido(carrito, token) {
     body: JSON.stringify({
       items: carrito.map(item => ({
         producto_id: item.id,
-        cantidad: item.cantidad
-      }))
-    })
+        cantidad: item.cantidad,
+      })),
+    }),
   })
 }
 
@@ -44,6 +45,17 @@ export function obtenerMisPedidos(token) {
 
 export function cancelarPedido(id, token) {
   return solicitud(`/pedidos/${id}/cancelar`, token, {
-    method: 'POST'
+    method: 'POST',
+  })
+}
+
+export function obtenerPedidosEstablecimiento(establecimientoId, token) {
+  return solicitud(`/pedidos/establecimiento/${establecimientoId}`, token)
+}
+
+export function validarCodigoRecoleccion(codigo, token) {
+  return solicitud('/pedidos/validar-codigo', token, {
+    method: 'POST',
+    body: JSON.stringify({ codigo }),
   })
 }
