@@ -1,5 +1,7 @@
 import { Menu, SlidersHorizontal } from 'lucide-react'
+import ThemeSwitch from './ThemeSwitch'
 import './Header.css'
+
 function Header({ title }) {
   return (
     <header className="app-header">
@@ -10,9 +12,15 @@ function Header({ title }) {
 
       <h1>{title}</h1>
 
-      <button className="icon-button" aria-label="Ajustes">
-        <SlidersHorizontal size={22} />
-      </button>
+      <div className="bb-header-actions">
+
+        <ThemeSwitch />
+
+        <button className="icon-button" aria-label="Ajustes">
+          <SlidersHorizontal size={22} />
+        </button>
+
+      </div>
 
     </header>
   )
