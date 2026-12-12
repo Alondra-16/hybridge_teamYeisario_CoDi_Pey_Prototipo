@@ -1,4 +1,6 @@
 import { useNavigate } from 'react-router-dom'
+import ThemeSwitch from '../../components/compartido/ThemeSwitch'
+import Logo from '../../components/compartido/Logo'
 
 import {
   ShoppingBasket,
@@ -24,21 +26,30 @@ function Home({ role, setRole }) {
 
         <strong>Inicio</strong>
 
-        <button className="icon-button" aria-label="Ajustes">
-          <Settings size={20} />
-        </button>
+        <div className="bb-header-actions">
+
+          <ThemeSwitch />
+
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Ajustes"
+          >
+            <Settings size={20} />
+          </button>
+
+        </div>
 
       </header>
 
       <main className="home-content buyer-home">
 
         <section className="brand">
-          <div className="brand-mark">
-            <span>Bite</span>
-            <b>·Back</b>
-          </div>
+
+          <Logo />
 
           <p>Buena comida. Nuevas oportunidades.</p>
+
         </section>
 
         <div className="mode-switch">
@@ -46,7 +57,7 @@ function Home({ role, setRole }) {
           <button
             type="button"
             className="selected"
-            aria-pressed={true}
+            aria-pressed={role === 'comprador'}
           >
             <ShoppingBag size={17} />
             Comprador

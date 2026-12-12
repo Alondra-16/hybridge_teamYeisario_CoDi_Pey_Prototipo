@@ -4,6 +4,8 @@ import Pedidos from "./Pedidos";
 import React, { useRef, useState, useEffect } from "react";
 import MisProductos from "./MisProductos";
 import "./HomeVendedor.css";
+import ThemeSwitch from "../../components/compartido/ThemeSwitch";
+import Logo from "../../components/compartido/Logo";
 import {
   ArrowLeft,
   Menu,
@@ -64,26 +66,26 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
   return (
     <>
       <Header
-        title="Inicio"
-        right={
-          <button
-            type="button"
-            className="icon-button"
-            onClick={onSettings}
-            aria-label="Información de tienda"
-          >
-            <Settings size={20} />
-          </button>
-        }
-      />
+  title="Inicio"
+  right={
+    <div className="bb-header-actions">
+      <ThemeSwitch />
+      <button
+        type="button"
+        className="icon-button"
+        onClick={onSettings}
+        aria-label="Información de tienda"
+      >
+        <Settings size={20} />
+      </button>
+    </div>
+  }
+/>
       <main className="home-content">
         <section className="brand">
-          <div className="brand-mark">
-            <span>Bite</span>
-            <b>·Back</b>
-          </div>
-          <p>Buena comida. Nuevas oportunidades.</p>
-        </section>
+  <Logo />
+  <p>Buena comida. Nuevas oportunidades.</p>
+</section>
         <div className="mode-switch">
           <button type="button" onClick={onBuyer}>
             <ShoppingBag size={17} />

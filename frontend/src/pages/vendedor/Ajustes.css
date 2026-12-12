@@ -37,3 +37,54 @@
 .aj-container button:disabled { opacity: .55; cursor: not-allowed; }
 .aj-camera-modal video { width: 100%; max-height: 45vh; object-fit: contain; border-radius: 12px; background: #18251e; margin: 12px 0; }
 .aj-camera-modal .aj-cancel { margin-top: 8px; }
+
+
+/* MODO OSCURO - AJUSTES DEL NEGOCIO */
+
+html[data-theme="dark"] .aj-container {
+  background: #131e19 !important;
+  color: #e1f2e9;
+}
+
+html[data-theme="dark"] .aj-profile,
+html[data-theme="dark"] .aj-card,
+html[data-theme="dark"] .aj-modal {
+  background: #1c2b23 !important;
+  border-color: #34483d;
+  color: #e1f2e9;
+}
+
+html[data-theme="dark"] .aj-container h2,
+html[data-theme="dark"] .aj-container h3 {
+  color: #e1f2e9;
+}
+
+html[data-theme="dark"] .aj-container p,
+html[data-theme="dark"] .aj-card label {
+  color: #a5b7ad;
+}
+
+html[data-theme="dark"] .aj-header button,
+html[data-theme="dark"] .aj-avatar,
+html[data-theme="dark"] .aj-photo-actions button,
+html[data-theme="dark"] .aj-cancel,
+html[data-theme="dark"] .aj-day {
+  background: #203a2d;
+  color: #65cf92;
+  border-color: #34483d;
+}
+
+html[data-theme="dark"] .aj-card h3 svg {
+  color: #65cf92;
+}
+
+html[data-theme="dark"] .aj-day.aj-active {
+  background: #24834f;
+  color: white;
+}
+
+html[data-theme="dark"] .aj-photo-actions .aj-photo-delete {
+  background: #452729;
+  color: #ffaaaa;
+  border-color: #704044;
+}
