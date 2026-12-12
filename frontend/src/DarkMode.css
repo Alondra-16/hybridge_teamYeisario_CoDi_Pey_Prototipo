@@ -1,0 +1,251 @@
+/* BiteBack - ajustes complementarios para el tema oscuro.
+   Conservar App.css y las hojas de estilos de cada pantalla. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bb-background: #131e19;
+  --bb-surface: #1c2b23;
+  --bb-selector: #203a2d;
+  --bb-border: #34483d;
+  --bb-text: #e1f2e9;
+  --bb-muted: #a5b7ad;
+  --bb-accent: #65cf92;
+  --bb-primary: #24834f;
+}
+
+/* Encabezados y fondos */
+:root[data-theme="dark"] .phone :is(.app-header, .publish-header, .bottom-bar,
+  .mp-container, .pd-container) {
+  background: var(--bb-background);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+/* Comprador: correcciones de la pantalla Explorar.
+   Selectores de respaldo hasta revisar su CSS actualizado. */
+:root[data-theme="dark"] .phone .comprador-screen :is(h1, h2, h3) {
+  color: var(--bb-text);
+}
+:root[data-theme="dark"] .phone .comprador-screen p,
+:root[data-theme="dark"] .phone .comprador-screen input::placeholder {
+  color: var(--bb-muted);
+}
+:root[data-theme="dark"] .phone .comprador-screen :is(div, label, form):has(> input[placeholder*="antoja" i]) {
+  background: var(--bb-surface);
+  color: var(--bb-muted);
+  border-color: var(--bb-border);
+}
+:root[data-theme="dark"] .phone .comprador-screen input[placeholder*="antoja" i] {
+  background: transparent;
+  color: var(--bb-text);
+}
+:root[data-theme="dark"] .phone .comprador-screen button:has(> svg.lucide-shopping-bag):not(.mode-switch button):not(.menu-row) {
+  background: var(--bb-selector);
+  color: var(--bb-accent);
+  border-color: var(--bb-border);
+}
+
+/* Publicar oferta y mapa */
+:root[data-theme="dark"] .phone :is(.address, .success-card, .camera-modal,
+  .bb-publish-warning-card, .mp-card, .mp-edit-modal, .mp-delete-modal,
+  .pd-summary-card, .pd-card, .pd-modal, .pd-success-modal) {
+  background: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+  box-shadow: none;
+}
+:root[data-theme="dark"] .phone :is(.photo-main, .photo-slot, .map-placeholder,
+  .stepper, .camera-cancel, .success-icon, .bb-publish-warning-tip,
+  .bb-map-search, .mp-delete-detail, .pd-order-detail, .pd-completed,
+  .pd-modal-icon, .pd-success-icon, .pd-eco-message) {
+  background: var(--bb-selector);
+  color: var(--bb-accent);
+  border-color: var(--bb-border);
+}
+:root[data-theme="dark"] .phone .bb-map-wrapper .bb-map {
+  background: var(--bb-surface);
+}
+:root[data-theme="dark"] .phone :is(.address span, .bb-map-hint,
+  .success-card p, .bb-publish-warning-card p, .mp-count, .mp-info p,
+  .mp-prices del, .mp-empty, .mp-photo-count, .mp-edit-modal label,
+  .mp-delete-modal p, .pd-demo, .pd-summary-card span, .pd-card p,
+  .pd-empty, .pd-modal p, .pd-modal small, .pd-detail-row span,
+  .pd-close-modal, .hint, .section-heading span) {
+  color: var(--bb-muted);
+}
+:root[data-theme="dark"] .phone :is(.address button, .gallery-link,
+  .publish-header .draft, .camera-modal h2, .mp-prices strong,
+  .mp-info .mp-discount, .mp-delete-detail b, .pd-summary-card strong,
+  .pd-total strong, .pd-detail-row .pd-modal-price, .pd-eco-message p) {
+  color: var(--bb-accent);
+}
+:root[data-theme="dark"] .phone :is(.bb-publish-warning-card h2,
+  .mp-header h2, .mp-info h3, .mp-empty h3, .mp-edit-modal h2,
+  .mp-delete-modal h2, .pd-header h2, .pd-card-header strong,
+  .pd-card h3, .pd-empty h3, .pd-modal h3, .pd-success-modal h3,
+  .pd-detail-row strong, .pd-order-detail h4) {
+  color: var(--bb-text);
+}
+
+/* Botones y divisores del vendedor */
+:root[data-theme="dark"] .phone :is(.mp-header button, .mp-actions button,
+  .mp-cancel-edit, .mp-delete-modal .mp-dismiss-delete,
+  .mp-edit-modal .mp-upload-photo, .pd-header button,
+  .pd-filters button, .pd-cancel-btn) {
+  background: var(--bb-selector);
+  color: var(--bb-accent);
+  border-color: var(--bb-border);
+}
+:root[data-theme="dark"] .phone :is(.mp-actions, .pd-card-header, .pd-order-detail hr) {
+  border-color: var(--bb-border);
+}
+:root[data-theme="dark"] .phone .pd-filters .pd-selected {
+  background: var(--bb-primary);
+  color: #fff;
+  border-color: var(--bb-primary);
+}
+:root[data-theme="dark"] .phone .pd-cancel-btn:hover {
+  background: var(--bb-border);
+}
+:root[data-theme="dark"] .phone :is(.publish-button, .camera-capture,
+  .success-card button, .bb-publish-warning-card button, .mp-add,
+  .mp-save-edit, .mp-close-success, .pd-action, .pd-confirm-btn,
+  .bb-map-wrapper .bb-map-locate) {
+  background: var(--bb-primary);
+  color: #fff;
+}
+
+/* Edición de productos */
+:root[data-theme="dark"] .phone .mp-edit-modal :is(input, select) {
+  background: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+:root[data-theme="dark"] .phone .mp-edit-modal :is(input, select):focus {
+  background: var(--bb-selector);
+  border-color: var(--bb-accent);
+}
+
+/* Estados: mantener el significado de cada color */
+:root[data-theme="dark"] .phone :is(.mp-active, .pd-status.entregado,
+  .mp-delete-icon.mp-delete-success) {
+  background: #203a2d;
+  color: #65cf92;
+}
+:root[data-theme="dark"] .phone :is(.mp-paused, .pd-status.pendiente,
+  .bb-publish-warning-icon) {
+  background: #42351e;
+  color: #f8d483;
+}
+:root[data-theme="dark"] .phone .pd-status.listo {
+  background: #203344;
+  color: #a6caff;
+}
+:root[data-theme="dark"] .phone .mp-delete-icon:not(.mp-delete-success) {
+  background: #452729;
+  color: #ffaaaa;
+}
+:root[data-theme="dark"] .phone :is(.mp-actions .mp-delete, .mp-delete-modal .mp-delete-warning) {
+  color: #ffaaaa;
+}
+:root[data-theme="dark"] .phone :is(.mp-confirm-delete, .mp-remove-photo) {
+  background: #b91c1c;
+  color: #fff;
+}
+
+/* =========================================
+   MODO OSCURO - AJUSTES DE TIENDA
+========================================= */
+
+/* Fondo principal */
+:root[data-theme="dark"] .phone .aj-container {
+  background: var(--bb-background);
+  color: var(--bb-text);
+}
+
+/* Titulos */
+:root[data-theme="dark"] .phone :is(
+  .aj-header h2,
+  .aj-profile h3,
+  .aj-card h3,
+  .aj-modal h3
+) {
+  color: var(--bb-text);
+}
+
+/* Tarjetas y ventanas */
+:root[data-theme="dark"] .phone :is(
+  .aj-profile,
+  .aj-card,
+  .aj-modal
+) {
+  background: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+/* Botones secundarios */
+:root[data-theme="dark"] .phone :is(
+  .aj-header button,
+  .aj-cancel,
+  .aj-photo-actions button,
+  .aj-avatar
+) {
+  background: var(--bb-selector);
+  color: var(--bb-accent);
+  border-color: var(--bb-border);
+}
+
+/* Textos secundarios */
+:root[data-theme="dark"] .phone :is(
+  .aj-profile p,
+  .aj-modal p,
+  .aj-card label,
+  .aj-hint
+) {
+  color: var(--bb-muted);
+}
+
+/* Iconos */
+:root[data-theme="dark"] .phone .aj-card h3 svg {
+  color: var(--bb-accent);
+}
+
+/* Campos del formulario */
+:root[data-theme="dark"] .phone .aj-card :is(
+  input:not([type="checkbox"]),
+  select,
+  textarea
+) {
+  background: var(--bb-background);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+/* Dias de apertura */
+:root[data-theme="dark"] .phone .aj-day {
+  background: var(--bb-surface);
+  color: var(--bb-muted);
+  border-color: var(--bb-border);
+}
+
+:root[data-theme="dark"] .phone .aj-day.aj-active {
+  background: var(--bb-selector);
+  color: var(--bb-accent);
+  border-color: var(--bb-accent);
+}
+
+/* Guardar cambios */
+:root[data-theme="dark"] .phone .aj-save {
+  background: var(--bb-primary);
+  color: white;
+}
+
+/* Eliminar fotografia y errores */
+:root[data-theme="dark"] .phone :is(
+  .aj-photo-actions .aj-photo-delete,
+  .aj-error
+) {
+  background: #452729;
+  color: #ffaaaa;
+  border-color: #704044;
+}

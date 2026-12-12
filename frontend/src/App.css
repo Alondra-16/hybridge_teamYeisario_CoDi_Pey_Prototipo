@@ -291,3 +291,145 @@ body {
 [data-theme="dark"] .phone .home-indicator {
   background: var(--bb-text);
 }
+
+/* ========================================
+   MODO OSCURO - TODAS LAS PANTALLAS
+======================================== */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bb-background: #131e19;
+  --bb-surface: #1c2b23;
+  --bb-selector: #203a2d;
+  --bb-border: #34483d;
+  --bb-text: #e1f2e9;
+  --bb-muted: #a5b7ad;
+  --bb-accent: #65cf92;
+  --bb-primary: #24834f;
+}
+
+/* Encabezados */
+
+[data-theme="dark"] .phone .app-header,
+[data-theme="dark"] .phone .header,
+[data-theme="dark"] .phone .publish-header,
+[data-theme="dark"] .phone .bottom-bar {
+  background-color: var(--bb-background);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+[data-theme="dark"] .phone .app-header h1,
+[data-theme="dark"] .phone .header strong {
+  color: var(--bb-text);
+}
+
+/* Campos de texto */
+
+[data-theme="dark"] .phone input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .phone textarea,
+[data-theme="dark"] .phone select {
+  background-color: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+[data-theme="dark"] .phone input::placeholder,
+[data-theme="dark"] .phone textarea::placeholder {
+  color: var(--bb-muted);
+  opacity: 1;
+}
+
+/* Contenedores de búsqueda */
+
+[data-theme="dark"] .phone :is(
+  .search-box,
+  .search-bar,
+  .search-input,
+  .search-container,
+  .explorar-search
+) {
+  background-color: var(--bb-surface);
+  color: var(--bb-muted);
+  border-color: var(--bb-border);
+}
+
+/* Categorías y filtros */
+
+[data-theme="dark"] .phone .chip,
+[data-theme="dark"] .phone :is(
+  [class*="categor"],
+  [class*="filter"],
+  [class*="filtro"]
+) > button {
+  background-color: var(--bb-selector);
+  color: var(--bb-muted);
+  border-color: var(--bb-border);
+}
+
+[data-theme="dark"] .phone .chip.active,
+[data-theme="dark"] .phone :is(
+  [class*="categor"],
+  [class*="filter"],
+  [class*="filtro"]
+) > button:is(.active, .selected, [aria-pressed="true"]) {
+  background-color: var(--bb-primary);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* Botones secundarios */
+
+[data-theme="dark"] .phone .icon-button,
+[data-theme="dark"] .phone .camera-cancel,
+[data-theme="dark"] .phone .cart-button {
+  background-color: var(--bb-selector);
+  color: var(--bb-accent);
+}
+
+/* Tarjetas y ventanas */
+
+[data-theme="dark"] .phone :is(
+  .product-card,
+  .producto-card,
+  .tarjeta-producto,
+  .cart-item,
+  .carrito-item,
+  .cart-summary,
+  .carrito-resumen,
+  .login-card,
+  .success-card,
+  .camera-modal,
+  .bb-publish-warning-card
+) {
+  background-color: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+/* Publicación de productos */
+
+[data-theme="dark"] .phone .photo-main,
+[data-theme="dark"] .phone .photo-slot,
+[data-theme="dark"] .phone .map-placeholder,
+[data-theme="dark"] .phone .stepper {
+  background-color: var(--bb-selector);
+  color: var(--bb-accent);
+  border-color: var(--bb-border);
+}
+
+/* Textos secundarios */
+
+[data-theme="dark"] .phone .hint,
+[data-theme="dark"] .phone .field-label,
+[data-theme="dark"] .phone .section-heading span,
+[data-theme="dark"] .phone .success-card p {
+  color: var(--bb-muted);
+}
+
+/* Selección de texto */
+
+[data-theme="dark"] .phone ::selection {
+  background-color: #24834f;
+  color: #ffffff;
+}

@@ -16,6 +16,7 @@ import Login from "./pages/consumidor/Login";
 import HomeVendedor from "./pages/vendedor/HomeVendedor";
 
 import "./App.css";
+import './DarkMode.css'
 
 function MarcoComprador({ children }) {
   return (
