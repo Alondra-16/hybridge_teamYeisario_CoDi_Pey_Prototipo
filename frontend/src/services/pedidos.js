@@ -53,9 +53,12 @@ export function obtenerPedidosEstablecimiento(establecimientoId, token) {
   return solicitud(`/pedidos/establecimiento/${establecimientoId}`, token)
 }
 
-export function validarCodigoRecoleccion(codigo, token) {
+export function validarCodigoRecoleccion(establecimientoId, codigo, token) {
   return solicitud('/pedidos/validar-codigo', token, {
     method: 'POST',
-    body: JSON.stringify({ codigo }),
+    body: JSON.stringify({
+      establecimiento_id: establecimientoId,
+      codigo,
+    }),
   })
 }

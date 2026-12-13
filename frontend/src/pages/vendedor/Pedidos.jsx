@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   ArrowLeft,
   Clock,
@@ -6,83 +6,156 @@ import {
   User,
   CheckCircle,
   ClipboardList,
+  RefreshCw,
+  ScanLine,
 } from "lucide-react";
 
 import "./Pedidos.css";
-import EscanerQR, { pickupCode } from "./EscanerQR";
-import { ScanLine } from "lucide-react";
+import EscanerQR from "./EscanerQR";
+import { useAuth } from "../../context/AuthContext";
+import {
+  obtenerPedidosEstablecimiento,
+  validarCodigoRecoleccion,
+} from "../../services/pedidos";
 
-const demoOrders = [
-  {
-    id: "001",
-    name: "Carlos Martínez",
-    product: "Caja sorpresa de panadería",
-    units: 2,
-    total: 120,
-    time: "19:30",
-    status: "Pendiente",
-  },
-  {
-    id: "002",
-    name: "Ana García",
-    product: "Paquete de comida",
-    units: 1,
-    total: 80,
-    time: "20:00",
-    status: "Listo",
-  },
-];
+const API_URL = "http://127.0.0.1:8001/api";
+
+function mapearEstado(estadoApi) {
+  switch (estadoApi) {
+    case "pagado":
+      return "Listo";
+    case "recogido":
+      return "Entregado";
+    case "cancelado":
+      return "Cancelado";
+    default:
+      return "Pendiente";
+  }
+}
 
 export default function Pedidos({ onBack }) {
+  const { token } = useAuth();
   const [filter, setFilter] = useState("Todos");
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [orderToConfirm, setOrderToConfirm] = useState(null);
   const [deliveredOrder, setDeliveredOrder] = useState(null);
+  const [establecimientoId, setEstablecimientoId] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
 
-  const [orders, setOrders] = useState(() => {
-    const saved = localStorage.getItem("biteback_demo_orders");
-    return saved ? JSON.parse(saved) : demoOrders;
-  });
+  const cargarPedidosReales = useCallback(async () => {
+    if (!token) {
+      setCargando(false);
+      setError("Inicia sesión como comerciante para ver tus pedidos.");
+      return;
+    }
 
-  const changeStatus = (id, status) => {
-    const updated = orders.map((order) =>
-      order.id === id ? { ...order, status } : order,
-    );
+    setCargando(true);
+    setError("");
 
     try {
-      localStorage.setItem("biteback_demo_orders", JSON.stringify(updated));
+      const respEst = await fetch(`${API_URL}/establecimientos/mios`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const dataEst = await respEst.json();
+      const listaEst = Array.isArray(dataEst)
+        ? dataEst
+        : dataEst.establecimientos || [];
 
-      setOrders(updated);
-      return true;
-    } catch {
-      alert("No se pudieron guardar los cambios");
-      return false;
+      if (listaEst.length === 0) {
+        setOrders([]);
+        setCargando(false);
+        return;
+      }
+
+      const estId = listaEst[0].id;
+      setEstablecimientoId(estId);
+
+      const dataPedidos = await obtenerPedidosEstablecimiento(estId, token);
+      const lista = Array.isArray(dataPedidos)
+        ? dataPedidos
+        : dataPedidos.pedidos || [];
+
+      const formateados = lista.map((p) => {
+        const items = p.items || [];
+        const resumenProductos =
+          items.length > 0
+            ? items.map((i) => `${i.nombre || "Producto"} (x${i.cantidad})`).join(", ")
+            : `Pedido #${p.id}`;
+        const totalUnidades = items.reduce(
+          (acc, i) => acc + Number(i.cantidad || 1),
+          0
+        );
+        const fecha = p.creado_en ? new Date(p.creado_en) : null;
+        const horaTexto =
+          fecha && !Number.isNaN(fecha.getTime())
+            ? fecha.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : "Hoy";
+
+        return {
+          id: String(p.id),
+          name: p.comprador_nombre || p.comprador || "Cliente BiteBack",
+          product: resumenProductos,
+          units: totalUnidades || 1,
+          total: Number(p.total || 0),
+          time: horaTexto,
+          status: mapearEstado(p.estado),
+          estadoApi: p.estado,
+        };
+      });
+
+      setOrders(formateados);
+    } catch (err) {
+      setError(err.message || "No se pudieron cargar los pedidos.");
+    } finally {
+      setCargando(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    cargarPedidosReales();
+  }, [cargarPedidosReales]);
+
+  const verifyPickup = async (rawCode) => {
+    const limpio = rawCode
+      .replace(/^BITEBACK-RECOGIDA:/i, "")
+      .trim()
+      .toUpperCase();
+
+    if (!limpio) {
+      return "Introduce el código de recolección de 6 caracteres.";
+    }
+
+    if (!establecimientoId || !token) {
+      return "No se encontró el establecimiento activo.";
+    }
+
+    try {
+      const resp = await validarCodigoRecoleccion(
+        establecimientoId,
+        limpio,
+        token
+      );
+      const pedidoId = String(resp.pedido_id || "");
+      const pedidoEntregado = orders.find((o) => o.id === pedidoId) || {
+        id: pedidoId || limpio,
+        name: "Cliente BiteBack",
+        product: "Pedido rescatado",
+        units: 1,
+        total: 0,
+      };
+
+      setScannerOpen(false);
+      setDeliveredOrder(pedidoEntregado);
+      await cargarPedidosReales();
+      return null;
+    } catch (err) {
+      return err.message || "Código inválido o pedido no pagado.";
     }
   };
 
-  const confirmDelivery = () => {
-    if (!orderToConfirm) return;
-
-    const saved = changeStatus(orderToConfirm.id, "Entregado");
-
-    if (saved) {
-      setDeliveredOrder(orderToConfirm);
-      setOrderToConfirm(null);
-    }
-  };
-  const verifyPickup = (code) => {
-    if (!code.startsWith("BITEBACK-RECOGIDA:")) return "Código desconocido. Utiliza un QR de recogida de Bite Back.";
-    const order = orders.find(o => pickupCode(o.id) === code);
-    if (!order) return "No se encontró el pedido.";
-    if (typeof scannerOpen === "string" && order.id !== scannerOpen) return "El código corresponde a otro pedido.";
-    if (order.status === "Entregado") return "Este pedido ya fue entregado.";
-    if (order.status !== "Listo") return "El pedido todavía no está listo.";
-    setScannerOpen(false);
-    setOrderToConfirm(order);
-    return null;
-  };
   const filteredOrders = orders.filter(
-    (order) => filter === "Todos" || order.status === filter,
+    (order) => filter === "Todos" || order.status === filter
   );
 
   return (
@@ -92,10 +165,23 @@ export default function Pedidos({ onBack }) {
           <ArrowLeft size={22} />
         </button>
         <h2>Pedidos y recogidas</h2>
+        <button
+          type="button"
+          onClick={cargarPedidosReales}
+          aria-label="Actualizar pedidos"
+          style={{ marginLeft: "auto" }}
+        >
+          <RefreshCw size={19} />
+        </button>
       </header>
 
-      <p className="pd-demo">Pedidos de demostración</p>
-      <button type="button" className="pd-action bb-qr-trigger" onClick={() => setScannerOpen(true)}><ScanLine size={20} /> Escanear QR de recogida</button>
+      <button
+        type="button"
+        className="pd-action bb-qr-trigger"
+        onClick={() => setScannerOpen(true)}
+      >
+        <ScanLine size={20} /> Validar código de recogida
+      </button>
 
       <div className="pd-summary">
         {["Pendiente", "Listo", "Entregado"].map((status) => (
@@ -121,11 +207,19 @@ export default function Pedidos({ onBack }) {
         ))}
       </div>
 
-      {filteredOrders.length === 0 && (
+      {cargando && <p style={{ textAlign: "center", padding: "1rem" }}>Cargando pedidos...</p>}
+
+      {error && (
+        <p style={{ color: "#dc2626", textAlign: "center", padding: "0.75rem" }}>
+          {error}
+        </p>
+      )}
+
+      {!cargando && !error && filteredOrders.length === 0 && (
         <div className="pd-empty">
           <ClipboardList size={45} />
           <h3>No hay pedidos</h3>
-          <p>No tienes pedidos en esta categoría.</p>
+          <p>Aún no tienes pedidos en esta categoría.</p>
         </div>
       )}
 
@@ -135,7 +229,7 @@ export default function Pedidos({ onBack }) {
             <strong>Pedido #{order.id}</strong>
 
             <span className={`pd-status ${order.status.toLowerCase()}`}>
-              {order.status}
+              {order.status === "Listo" ? "Pagado · Listo" : order.status}
             </span>
           </div>
 
@@ -148,12 +242,12 @@ export default function Pedidos({ onBack }) {
 
           <p>
             <Package size={17} />
-            {order.units} unidades
+            {order.units} {order.units === 1 ? "unidad" : "unidades"}
           </p>
 
           <p>
             <Clock size={17} />
-            Recogida: {order.time}
+            Hora: {order.time}
           </p>
 
           <div className="pd-total">
@@ -161,21 +255,12 @@ export default function Pedidos({ onBack }) {
             <strong>${order.total.toFixed(2)}</strong>
           </div>
 
-          {order.status === "Pendiente" && (
-            <button
-              className="pd-action"
-              onClick={() => changeStatus(order.id, "Listo")}
-            >
-              Marcar como listo
-            </button>
-          )}
-
           {order.status === "Listo" && (
             <button
               className="pd-action"
               onClick={() => setScannerOpen(order.id)}
             >
-              Verificar recogida
+              Verificar código de recogida
             </button>
           )}
 
@@ -188,80 +273,12 @@ export default function Pedidos({ onBack }) {
         </article>
       ))}
 
-      {scannerOpen && <EscanerQR orders={orders} onVerify={verifyPickup} onClose={() => setScannerOpen(false)} />}
-
-      {orderToConfirm && (
-        <div
-          className="pd-modal-overlay"
-          onClick={() => setOrderToConfirm(null)}
-        >
-          <div
-            className="pd-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pd-confirm-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="pd-close-modal"
-              aria-label="Cerrar"
-              onClick={() => setOrderToConfirm(null)}
-            >
-              ×
-            </button>
-
-            <div className="pd-modal-icon">
-              <CheckCircle size={36} />
-            </div>
-
-            <h3 id="pd-confirm-title">¿Confirmar entrega?</h3>
-
-            <p>Asegúrate de que el comprador haya recibido su paquete.</p>
-
-            <div className="pd-order-detail">
-              <div className="pd-detail-row">
-                <span>Pedido</span>
-                <strong>#{orderToConfirm.id}</strong>
-              </div>
-
-              <div className="pd-detail-row">
-                <span>Comprador</span>
-                <strong>{orderToConfirm.name}</strong>
-              </div>
-
-              <hr />
-
-              <h4>{orderToConfirm.product}</h4>
-
-              <div className="pd-detail-row">
-                <span>{orderToConfirm.units} unidades</span>
-                <strong className="pd-modal-price">
-                  ${orderToConfirm.total.toFixed(2)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="pd-modal-actions">
-              <button
-                type="button"
-                className="pd-confirm-btn"
-                onClick={confirmDelivery}
-              >
-                <CheckCircle size={19} />
-                Confirmar entrega
-              </button>
-
-              <button
-                type="button"
-                className="pd-cancel-btn"
-                onClick={() => setOrderToConfirm(null)}
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
+      {scannerOpen && (
+        <EscanerQR
+          orders={orders}
+          onVerify={verifyPickup}
+          onClose={() => setScannerOpen(false)}
+        />
       )}
 
       {deliveredOrder && (

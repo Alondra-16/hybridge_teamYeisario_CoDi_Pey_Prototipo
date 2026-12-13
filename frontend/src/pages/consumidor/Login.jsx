@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Leaf, Mail, Lock, User, ArrowLeft } from 'lucide-react'
+import { Leaf, Mail, Lock, User, ArrowLeft, Store, ShoppingBag } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import './Login.css'
 
@@ -10,6 +10,7 @@ function Login() {
   const { login, registro } = useAuth()
 
   const [esRegistro, setEsRegistro] = useState(false)
+  const [rolRegistro, setRolRegistro] = useState('comprador')
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -29,7 +30,7 @@ function Login() {
           nombre,
           email,
           password,
-          'comprador'
+          rolRegistro
         )
       } else {
         usuario = await login(email, password)
@@ -85,28 +86,76 @@ function Login() {
 
         <p className="login-subtitulo">
           {esRegistro
-            ? 'Comienza a rescatar alimentos.'
+            ? 'Elige tu tipo de cuenta para comenzar.'
             : 'Inicia sesión para continuar.'}
         </p>
 
         <form onSubmit={manejarEnvio}>
 
           {esRegistro && (
-            <label className="login-campo">
-              Nombre
+            <>
+              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setRolRegistro('comprador')}
+                  style={{
+                    flex: 1,
+                    padding: '0.6rem',
+                    borderRadius: '10px',
+                    border: rolRegistro === 'comprador' ? '2px solid #22c55e' : '1px solid #444',
+                    background: rolRegistro === 'comprador' ? 'rgba(34, 197, 94, 0.15)' : 'transparent',
+                    color: 'inherit',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer',
+                    fontWeight: 600
+                  }}
+                >
+                  <ShoppingBag size={16} />
+                  Comprador
+                </button>
 
-              <div className="login-input">
-                <User size={18} />
-                <input
-                  value={nombre}
-                  onChange={e => setNombre(e.target.value)}
-                  placeholder="Tu nombre"
-                  minLength={2}
-                  maxLength={80}
-                  required
-                />
+                <button
+                  type="button"
+                  onClick={() => setRolRegistro('comerciante')}
+                  style={{
+                    flex: 1,
+                    padding: '0.6rem',
+                    borderRadius: '10px',
+                    border: rolRegistro === 'comerciante' ? '2px solid #22c55e' : '1px solid #444',
+                    background: rolRegistro === 'comerciante' ? 'rgba(34, 197, 94, 0.15)' : 'transparent',
+                    color: 'inherit',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer',
+                    fontWeight: 600
+                  }}
+                >
+                  <Store size={16} />
+                  Comerciante
+                </button>
               </div>
-            </label>
+
+              <label className="login-campo">
+                Nombre
+
+                <div className="login-input">
+                  <User size={18} />
+                  <input
+                    value={nombre}
+                    onChange={e => setNombre(e.target.value)}
+                    placeholder="Tu nombre"
+                    minLength={2}
+                    maxLength={80}
+                    required
+                  />
+                </div>
+              </label>
+            </>
           )}
 
           <label className="login-campo">
@@ -166,7 +215,7 @@ function Login() {
               : '¿Todavía no tienes cuenta?'}
           </span>
 
-          <button onClick={cambiarModo}>
+          <button type="button" onClick={cambiarModo}>
             {esRegistro ? 'Inicia sesión' : 'Regístrate'}
           </button>
         </div>

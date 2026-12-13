@@ -6,6 +6,12 @@ import MisProductos from "./MisProductos";
 import "./HomeVendedor.css";
 import ThemeSwitch from "../../components/compartido/ThemeSwitch";
 import Logo from "../../components/compartido/Logo";
+import { useAuth } from "../../context/AuthContext";
+import {
+  obtenerMisEstablecimientos,
+  crearEstablecimiento,
+} from "../../services/establecimientos";
+import { crearProducto } from "../../services/productos";
 import {
   ArrowLeft,
   Menu,
@@ -29,7 +35,7 @@ function StatusBar() {
   return (
     <div className="status">
       <span>9:41</span>
-      <span className="status-icons">●●●　◖　▰</span>
+      <span className="status-icons">●●● ◖ ▰</span>
     </div>
   );
 }
@@ -66,26 +72,26 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
   return (
     <>
       <Header
-  title="Inicio"
-  right={
-    <div className="bb-header-actions">
-      <ThemeSwitch />
-      <button
-        type="button"
-        className="icon-button"
-        onClick={onSettings}
-        aria-label="Información de tienda"
-      >
-        <Settings size={20} />
-      </button>
-    </div>
-  }
-/>
+        title="Inicio"
+        right={
+          <div className="bb-header-actions">
+            <ThemeSwitch />
+            <button
+              type="button"
+              className="icon-button"
+              onClick={onSettings}
+              aria-label="Información de tienda"
+            >
+              <Settings size={20} />
+            </button>
+          </div>
+        }
+      />
       <main className="home-content">
         <section className="brand">
-  <Logo />
-  <p>Buena comida. Nuevas oportunidades.</p>
-</section>
+          <Logo />
+          <p>Buena comida. Nuevas oportunidades.</p>
+        </section>
         <div className="mode-switch">
           <button type="button" onClick={onBuyer}>
             <ShoppingBag size={17} />
@@ -137,7 +143,17 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
   );
 }
 
-function Publish({ onBack, onSettings, business, hidden }) {
+function construirCaducaEn(horaHasta) {
+  const [hh, mm] = (horaHasta || "23:00").split(":").map(Number);
+  const fecha = new Date();
+  fecha.setHours(hh || 23, mm || 0, 0, 0);
+  if (fecha <= new Date()) {
+    fecha.setDate(fecha.getDate() + 1);
+  }
+  return fecha.toISOString();
+}
+
+function Publish({ onBack, onSettings, business, hidden, token, establecimientoId, onEstablecimientoCreado }) {
   const [name, setName] = useState("Caja sorpresa de panadería");
   const [category, setCategory] = useState("Panadería");
   const [original, setOriginal] = useState("150");
@@ -147,6 +163,7 @@ function Publish({ onBack, onSettings, business, hidden }) {
   const [until, setUntil] = useState("21:00");
   const [photos, setPhotos] = useState([]);
   const [published, setPublished] = useState(false);
+  const [guardando, setGuardando] = useState(false);
   const [warning, setWarning] = useState(null);
   const showWarning = (title, message, Icon = AlertTriangle) =>
     setWarning({ title, message, Icon });
@@ -154,6 +171,7 @@ function Publish({ onBack, onSettings, business, hidden }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+
   useEffect(() => {
     if (cameraOpen && videoRef.current) {
       videoRef.current.srcObject = streamRef.current;
@@ -165,6 +183,7 @@ function Publish({ onBack, onSettings, business, hidden }) {
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
+
   const discount =
     original && Number(original) > 0
       ? Math.max(
@@ -173,6 +192,7 @@ function Publish({ onBack, onSettings, business, hidden }) {
         )
       : 0;
   const saving = Math.max(0, Number(original || 0) - Number(price || 0));
+
   const openCamera = async () => {
     if (photos.length >= 3) {
       showWarning(
@@ -205,18 +225,19 @@ function Publish({ onBack, onSettings, business, hidden }) {
     streamRef.current = null;
     setCameraOpen(false);
   };
+
   const takePhoto = () => {
     const video = videoRef.current;
 
     if (!video || !video.videoWidth || photos.length >= 3) return;
 
     const canvas = document.createElement("canvas");
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const scale = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
 
     const context = canvas.getContext("2d");
-    context.drawImage(video, 0, 0);
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     canvas.toBlob(
       (blob) => {
@@ -228,16 +249,16 @@ function Publish({ onBack, onSettings, business, hidden }) {
 
         setPhotos((old) => {
           if (old.length >= 3) return old;
-
           return [...old, { file, url: URL.createObjectURL(file) }];
         });
 
         closeCamera();
       },
       "image/jpeg",
-      0.9,
+      0.75,
     );
   };
+
   const addPhotos = (e) => {
     const files = [...(e.target.files || [])];
     e.target.value = "";
@@ -250,17 +271,27 @@ function Publish({ onBack, onSettings, business, hidden }) {
       );
       return;
     }
-    const selected = files;
     setPhotos((old) => [
       ...old,
-      ...selected.map((file) => ({ file, url: URL.createObjectURL(file) })),
+      ...files.map((file) => ({ file, url: URL.createObjectURL(file) })),
     ]);
   };
+
   const removePhoto = (index) =>
     setPhotos((old) => old.filter((_, i) => i !== index));
 
   const submit = async (e) => {
     e.preventDefault();
+    if (guardando) return;
+
+    if (!token) {
+      showWarning(
+        "Inicia sesión como comerciante",
+        "Necesitas iniciar sesión con una cuenta de comercio para publicar ofertas.",
+        Store,
+      );
+      return;
+    }
 
     if (!business.name?.trim() || !business.address?.trim()) {
       showWarning(
@@ -312,53 +343,60 @@ function Publish({ onBack, onSettings, business, hidden }) {
       return;
     }
 
+    setGuardando(true);
     try {
-      const images = await Promise.all(
-        photos.map(
-          ({ file }) =>
-            new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result);
-              reader.onerror = reject;
-              reader.readAsDataURL(file);
-            }),
-        ),
+      let idNegocio = establecimientoId;
+
+      if (!idNegocio) {
+        const existentes = await obtenerMisEstablecimientos(token);
+        if (Array.isArray(existentes) && existentes.length > 0) {
+          idNegocio = existentes[0].id;
+        } else {
+          const creado = await crearEstablecimiento(
+            {
+              nombre: business.name.trim(),
+              direccion: business.address.trim(),
+              telefono: business.phone || null,
+              lat: business.latitude ?? null,
+              lng: business.longitude ?? null,
+            },
+            token,
+          );
+          idNegocio = creado.id;
+        }
+        onEstablecimientoCreado?.(idNegocio);
+      }
+
+      const primeraImagen = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(photos[0].file);
+      });
+
+      await crearProducto(
+        {
+          establecimiento_id: idNegocio,
+          nombre: name.trim(),
+          descripcion: `Horario de recogida: ${from} - ${until}`,
+          categoria: category,
+          imagen_url: primeraImagen,
+          precio_original: Number(original),
+          stock: Number(units),
+          caduca_en: construirCaducaEn(until),
+        },
+        token,
       );
-
-      const product = {
-        id: crypto.randomUUID(),
-        name: name.trim(),
-        category,
-        original: Number(original),
-        price: Number(price),
-        discount,
-        units: Number(units),
-        from,
-        until,
-        photos: images,
-        businessName: business.name.trim(),
-        pickupAddress: business.address.trim(),
-        pickupLatitude: business.latitude ?? null,
-        pickupLongitude: business.longitude ?? null,
-        status: "Disponible",
-        createdAt: new Date().toISOString(),
-      };
-
-      const products = JSON.parse(
-        localStorage.getItem("biteback_products") || "[]",
-      );
-
-      products.push(product);
-
-      localStorage.setItem("biteback_products", JSON.stringify(products));
 
       setPublished(true);
     } catch (error) {
       console.error(error);
       showWarning(
         "No se pudo guardar la oferta",
-        "Revisa el espacio de almacenamiento disponible e inténtalo nuevamente.",
+        error.message || "Verifica tu conexión con el servidor e inténtalo nuevamente.",
       );
+    } finally {
+      setGuardando(false);
     }
   };
 
@@ -657,8 +695,8 @@ function Publish({ onBack, onSettings, business, hidden }) {
         </section>
       </form>
       <div className="bottom-bar">
-        <button className="publish-button" type="submit" onClick={submit}>
-          Publicar oferta <ChevronRight size={20} />
+        <button className="publish-button" type="submit" onClick={submit} disabled={guardando}>
+          {guardando ? "Publicando..." : "Publicar oferta"} <ChevronRight size={20} />
         </button>
       </div>
       {warning && !hidden && (
@@ -714,9 +752,22 @@ function Publish({ onBack, onSettings, business, hidden }) {
 }
 
 export default function HomeVendedor({ setRole }) {
+  const { token } = useAuth();
   const [screen, setScreen] = useState("home");
   const [business, setBusiness] = useState(loadBusiness);
   const [settingsFrom, setSettingsFrom] = useState("home");
+  const [establecimientoId, setEstablecimientoId] = useState(null);
+
+  useEffect(() => {
+    if (!token) return;
+    obtenerMisEstablecimientos(token)
+      .then((lista) => {
+        if (Array.isArray(lista) && lista.length > 0) {
+          setEstablecimientoId(lista[0].id);
+        }
+      })
+      .catch((err) => console.error("Error cargando establecimiento:", err));
+  }, [token]);
 
   const openSettings = (from) => {
     setSettingsFrom(from);
@@ -750,6 +801,9 @@ export default function HomeVendedor({ setRole }) {
             onSettings={() => openSettings("publish")}
             business={business}
             hidden={screen !== "publish"}
+            token={token}
+            establecimientoId={establecimientoId}
+            onEstablecimientoCreado={setEstablecimientoId}
           />
         )}
 
@@ -757,9 +811,15 @@ export default function HomeVendedor({ setRole }) {
           <MisProductos
             onBack={() => setScreen("home")}
             onPublish={() => setScreen("publish")}
+            establecimientoId={establecimientoId}
           />
         )}
-        {screen === "orders" && <Pedidos onBack={() => setScreen("home")} />}
+        {screen === "orders" && (
+          <Pedidos
+            onBack={() => setScreen("home")}
+            establecimientoId={establecimientoId}
+          />
+        )}
         {screen === "settings" && <Ajustes onBack={closeSettings} />}
         <div className="home-indicator" />
       </div>

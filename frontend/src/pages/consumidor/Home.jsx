@@ -1,6 +1,9 @@
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ThemeSwitch from '../../components/compartido/ThemeSwitch'
 import Logo from '../../components/compartido/Logo'
+import { useAuth } from '../../context/AuthContext'
+import { obtenerMisPedidos } from '../../services/pedidos'
 
 import {
   ShoppingBasket,
@@ -8,13 +11,35 @@ import {
   Store,
   ChevronRight,
   Menu,
-  Settings
+  Settings,
+  Ticket
 } from 'lucide-react'
 
 import './Home.css'
 
 function Home({ role, setRole }) {
   const navigate = useNavigate()
+  const { token, autenticado } = useAuth()
+  const [pedidosListos, setPedidosListos] = useState([])
+
+  useEffect(() => {
+    if (!autenticado || !token) {
+      setPedidosListos([])
+      return
+    }
+
+    let activo = true
+    obtenerMisPedidos(token)
+      .then((lista) => {
+        if (!activo || !Array.isArray(lista)) return
+        setPedidosListos(lista.filter((p) => p.estado === 'pagado'))
+      })
+      .catch(() => {})
+
+    return () => {
+      activo = false
+    }
+  }, [autenticado, token])
 
   return (
     <>
@@ -72,6 +97,51 @@ function Home({ role, setRole }) {
           </button>
 
         </div>
+
+        {pedidosListos.length > 0 && (
+          <section className="business" style={{ marginBottom: '1rem' }}>
+            <h2>Listos para recoger</h2>
+
+            <div className="menu-list">
+              {pedidosListos.map((pedido) => (
+                <div
+                  key={pedido.id}
+                  className="menu-row"
+                  style={{
+                    justifyContent: 'space-between',
+                    border: '1px dashed #16a34a',
+                    background: 'rgba(22, 163, 74, 0.1)',
+                    cursor: 'default'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <span className="menu-icon">
+                      <Ticket size={18} color="#16a34a" />
+                    </span>
+                    <div style={{ textAlign: 'left' }}>
+                      <strong style={{ display: 'block', fontSize: '0.95rem' }}>
+                        Pedido #{pedido.id}
+                      </strong>
+                      <small style={{ opacity: 0.8 }}>
+                        {pedido.establecimiento_nombre || 'Muestra este código en tienda'}
+                      </small>
+                    </div>
+                  </div>
+
+                  <strong
+                    style={{
+                      fontSize: '1.2rem',
+                      letterSpacing: '0.15em',
+                      color: '#16a34a'
+                    }}
+                  >
+                    {pedido.codigo_recoleccion}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <button
           className="add-card"

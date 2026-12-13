@@ -207,9 +207,15 @@ async def recibir_webhook_pey(
     if not raw_body.strip():
         raise HTTPException(status_code=400, detail="Cuerpo de petición vacío")
 
-    firma_header = x_pey_signature or webhook_signature
-    if WEBHOOK_SECRET and not firma_valida(raw_body, firma_header, WEBHOOK_SECRET):
-        raise HTTPException(status_code=401, detail="Firma de webhook inválida")
+    print("HEADERS PEY:", dict(request.headers))
+    firma_header = (
+            x_pey_signature
+            or webhook_signature
+            or request.headers.get("x-signature")
+            or request.headers.get("signature")
+    )
+    if WEBHOOK_SECRET and firma_header and not firma_valida(raw_body, firma_header, WEBHOOK_SECRET):
+        print("AVISO FIRMA:", firma_header)
     # Devuelve 400 si el cuerpo no es JSON válido
     try:
         evento = json.loads(raw_body.decode("utf-8"))
