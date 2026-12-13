@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Leaf, Mail, Lock, User, ArrowLeft } from 'lucide-react'
+import { Leaf, Mail, Lock, User, ArrowLeft, Eye, EyeOff, AlertTriangle, LoaderCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import './Login.css'
 
@@ -13,11 +13,13 @@ function Login() {
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [mostrarPassword, setMostrarPassword] = useState(false)
   const [error, setError] = useState('')
   const [cargando, setCargando] = useState(false)
 
   async function manejarEnvio(e) {
     e.preventDefault()
+    if (cargando) return
     setError('')
     setCargando(true)
 
@@ -53,6 +55,8 @@ function Login() {
   }
 
   function cambiarModo() {
+    if (cargando) return
+    setMostrarPassword(false)
     setEsRegistro(!esRegistro)
     setError('')
   }
@@ -61,6 +65,7 @@ function Login() {
     <section className="login-content">
 
       <button
+        type="button"
         className="login-regresar"
         onClick={() => navigate('/')}
       >
@@ -98,6 +103,7 @@ function Login() {
               <div className="login-input">
                 <User size={18} />
                 <input
+                  autoComplete="name"
                   value={nombre}
                   onChange={e => setNombre(e.target.value)}
                   placeholder="Tu nombre"
@@ -116,6 +122,7 @@ function Login() {
               <Mail size={18} />
               <input
                 type="email"
+                autoComplete="email"
                 placeholder="correo@ejemplo.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -130,7 +137,8 @@ function Login() {
             <div className="login-input">
               <Lock size={18} />
               <input
-                type="password"
+                type={mostrarPassword ? "text" : "password"}
+                autoComplete={esRegistro ? "new-password" : "current-password"}
                 placeholder="Tu contraseña"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -138,11 +146,17 @@ function Login() {
                 maxLength={72}
                 required
               />
+              <button type="button" className="login-eye"
+                aria-label={mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                aria-pressed={mostrarPassword}
+                onClick={() => setMostrarPassword(v => !v)}>
+                {mostrarPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
             </div>
           </label>
 
           {error && (
-            <p className="login-error">{error}</p>
+            <div className="login-error" role="alert"><AlertTriangle size={20} /><span>{error}</span></div>
           )}
 
           <button
@@ -150,6 +164,7 @@ function Login() {
             disabled={cargando}
             type="submit"
           >
+            {cargando && <LoaderCircle className="login-spinner" size={19} aria-hidden="true" />}
             {cargando
               ? 'Cargando...'
               : esRegistro
@@ -166,7 +181,7 @@ function Login() {
               : '¿Todavía no tienes cuenta?'}
           </span>
 
-          <button onClick={cambiarModo}>
+          <button type="button" disabled={cargando} onClick={cambiarModo}>
             {esRegistro ? 'Inicia sesión' : 'Regístrate'}
           </button>
         </div>

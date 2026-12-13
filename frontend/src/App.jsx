@@ -15,6 +15,7 @@ import Carrito from "./pages/consumidor/Carrito";
 import Login from "./pages/consumidor/Login";
 import HomeVendedor from "./pages/vendedor/HomeVendedor";
 
+import AjustesGenerales from "./pages/compartido/AjustesGenerales";
 import "./App.css";
 import './DarkMode.css'
 
@@ -97,6 +98,7 @@ function App() {
                 }
               />
 
+              <Route path="/ajustes" element={<MarcoComprador><AjustesGenerales /></MarcoComprador>} />
             </Routes>
           </CarritoProvider>
         </AuthProvider>

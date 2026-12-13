@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import MapaUbicacion, { validPoint } from "./MapaUbicacion";
 import Ajustes, { loadBusiness } from "./Ajustes";
 import Pedidos from "./Pedidos";
@@ -57,6 +58,7 @@ function Header({ title, onBack, right }) {
 }
 
 function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
+  const navigate = useNavigate();
   const [notice, setNotice] = useState("");
   const items = [
     { icon: Package, label: "Mis productos" },
@@ -73,8 +75,8 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
       <button
         type="button"
         className="icon-button"
-        onClick={onSettings}
-        aria-label="Información de tienda"
+        onClick={() => navigate("/ajustes", { state: { from: "/" } })}
+        aria-label="Ajustes generales"
       >
         <Settings size={20} />
       </button>

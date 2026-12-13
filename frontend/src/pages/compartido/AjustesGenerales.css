@@ -1,0 +1,231 @@
+.bb-general {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bb-background, #e3f0e3);
+  color: var(--bb-text, #183b2b);
+  text-align: left;
+}
+.bb-general-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  background: var(--bb-header, #eff6ed);
+}
+.bb-general-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.bb-general-header button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px;
+  color: inherit;
+  background: var(--bb-selector, #d1e4d1);
+}
+.bb-general-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bb-general-card {
+  border: 1px solid var(--bb-border, #c9dcc9);
+  background: var(--bb-surface, #f2f7ef);
+  border-radius: 16px;
+  padding: 16px;
+  color: inherit;
+}
+.bb-general-profile {
+  text-align: center;
+}
+.bb-general-avatar {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 10px;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: var(--bb-selector, #d1e4d1);
+  color: var(--bb-accent, #15803d);
+}
+.bb-general h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.bb-general p {
+  color: var(--bb-muted, #52665a);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+.bb-general .bb-general-label {
+  color: var(--bb-muted, #48634e);
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.bb-general-list {
+  padding: 0;
+  overflow: hidden;
+}
+.bb-general-list button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  text-align: left;
+  font-size: 13px;
+}
+.bb-general-list button + button {
+  border-top: 1px solid var(--bb-border, #c9dcc9);
+}
+.bb-general-list button svg:first-child {
+  color: var(--bb-accent, #15803d);
+  flex-shrink: 0;
+}
+.bb-general-list button svg:last-child {
+  margin-left: auto;
+  color: var(--bb-muted, #617464);
+}
+.bb-general-list button:hover {
+  background: var(--bb-selector, #d1e4d1);
+}
+.bb-general-primary,
+.bb-general-danger,
+.bb-general-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  font-weight: 600;
+  font-size: 13px;
+}
+.bb-general-primary {
+  background: var(--bb-primary, #15803d);
+  color: white;
+  margin-top: 8px;
+}
+.bb-general-danger {
+  background: var(--bb-surface, #f2f7ef);
+  border-color: #dc7777;
+  color: #b91c1c;
+}
+[data-theme="dark"] .bb-general-danger {
+  color: #fca5a5;
+}
+.bb-general-secondary {
+  background: transparent;
+  color: inherit;
+  border-color: var(--bb-border, #c9dcc9);
+}
+.bb-general-footer {
+  text-align: center;
+}
+.bb-general-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bb-general-detail label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.bb-general-detail input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid var(--bb-border, #c9dcc9);
+  background: var(--bb-background, #e3f0e3);
+  color: inherit;
+}
+.bb-general-detail .bb-general-toggle {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+.bb-general-toggle input {
+  accent-color: var(--bb-primary, #15803d);
+  width: 18px;
+  height: 18px;
+}
+.bb-general-detail summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bb-general-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: #0008;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.bb-general-overlay .bb-general-card {
+  width: 100%;
+  max-width: 320px;
+  background: var(--bb-surface, #f2f7ef);
+}
+.bb-general button:focus-visible,
+.bb-general summary:focus-visible {
+  outline: 2px solid var(--bb-accent, #15803d);
+  outline-offset: 2px;
+}
+
+/* Fotografía personal: usa la paleta compartida de ambos temas. */
+.bb-perfil-avatar {
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.bb-perfil-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.bb-perfil-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.bb-perfil-photo .bb-perfil-avatar {
+  width: 96px;
+  height: 96px;
+  margin: 4px auto 8px;
+}
+.bb-perfil-photo input[hidden] {
+  display: none;
+}
+.bb-general-detail input[readonly] {
+  opacity: 0.85;
+  cursor: default;
+}
+.bb-general button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bb-general .bb-perfil-message {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bb-selector, #d1e4d1);
+  color: var(--bb-text, #183b2b);
+}
