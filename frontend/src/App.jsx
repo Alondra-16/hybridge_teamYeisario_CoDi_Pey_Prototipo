@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   BrowserRouter,
   Routes,
   Route,
+  Navigate,
+  useLocation,
 } from "react-router-dom";
 
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CarritoProvider } from "./context/CarritoContext";
 import { ThemeProvider } from "./context/ThemeContext";
 
@@ -42,13 +44,43 @@ function MarcoComprador({ children }) {
   );
 }
 
+// La selección visual no concede permisos: se exige una sesión de comerciante.
+function AccesoVendedor({ role, setRole }) {
+  const { autenticado, usuario } = useAuth();
+
+  if (!autenticado || usuario?.rol !== "comerciante") {
+    return <Navigate to="/login" state={{ rol: "comerciante", desde: "/" }} replace />;
+  }
+
+  return <HomeVendedor key={usuario.id} role={role} setRole={setRole} />;
+}
+
+function AjustesPorCuenta() {
+  const { rolActivo, usuario } = useAuth();
+  return <AjustesGenerales key={`${rolActivo}:${usuario?.id ?? 'invitado'}`} />;
+}
+
 function App() {
-  const [role, setRole] = useState("comprador");
+  return <ThemeProvider><BrowserRouter><Aplicacion /></BrowserRouter></ThemeProvider>;
+}
+
+function Aplicacion() {
+  const location = useLocation();
+  const [role, guardarRole] = useState(() => sessionStorage.getItem('biteback-modo') === 'vendedor' ? 'vendedor' : 'comprador');
+  function setRole(next) {
+    guardarRole(next);
+    sessionStorage.setItem('biteback-modo', next);
+  }
+  useEffect(() => {
+    if (['/carrito', '/explorar'].includes(location.pathname)) setRole('comprador');
+  }, [location.pathname]);
+  const rolActivo = location.pathname === '/login'
+    ? (location.state?.rol || (role === 'vendedor' ? 'comerciante' : 'comprador'))
+    : ['/carrito', '/explorar'].includes(location.pathname) ? 'comprador'
+    : role === 'vendedor' ? 'comerciante' : 'comprador';
 
   return (
-    <ThemeProvider>
-      <BrowserRouter>
-        <AuthProvider>
+        <AuthProvider rolActivo={rolActivo}>
           <CarritoProvider>
             <Routes>
 
@@ -56,7 +88,7 @@ function App() {
                 path="/"
                 element={
                   role === "vendedor" ? (
-                    <HomeVendedor
+                    <AccesoVendedor
                       role={role}
                       setRole={setRole}
                     />
@@ -93,17 +125,16 @@ function App() {
                 path="/login"
                 element={
                   <MarcoComprador>
-                    <Login />
+                    <Login setRole={setRole} />
                   </MarcoComprador>
                 }
               />
 
-              <Route path="/ajustes" element={<MarcoComprador><AjustesGenerales /></MarcoComprador>} />
+              <Route path="/ajustes" element={<MarcoComprador><AjustesPorCuenta /></MarcoComprador>} />
             </Routes>
           </CarritoProvider>
         </AuthProvider>
-      </BrowserRouter>
-    </ThemeProvider>
+
   );
 }
 

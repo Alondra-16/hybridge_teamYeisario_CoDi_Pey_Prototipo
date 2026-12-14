@@ -15,6 +15,8 @@ import {
   Camera,
   Trash2,
   Save,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import "./AjustesGenerales.css";
@@ -67,7 +69,40 @@ function AvatarPerfil({ foto }) {
   );
 }
 
+function CampoPassword({ label, value, onChange, autoComplete, disabled, minLength }) {
+  const [visible, setVisible] = useState(false);
+  return <label>{label}
+    <span className="bb-password-field">
+      <input type={visible ? "text" : "password"} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} required minLength={minLength} maxLength={72} disabled={disabled} />
+      <button type="button" className="bb-password-eye" aria-label={`${visible ? "Ocultar" : "Mostrar"} ${label.toLowerCase()}`} aria-pressed={visible} onClick={() => setVisible(v => !v)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button>
+    </span>
+  </label>;
+}
+
 function PerfilPersonal({ usuario, photoKey, onSaved }) {
+  const { editarPerfil } = useAuth();
+  const [nombre, setNombre] = useState(usuario.nombre || "");
+  const [email, setEmail] = useState(usuario.email || "");
+  const [actual, setActual] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
+  const [profileError, setProfileError] = useState(false);
+  const cambiaCorreo = email.trim().toLowerCase() !== usuario.email.toLowerCase();
+  const cambiaPerfil = nombre.trim() !== usuario.nombre || cambiaCorreo;
+  const perfilLock = useRef(false);
+  async function guardarPerfil(e) {
+    e.preventDefault();
+    if (perfilLock.current || !cambiaPerfil) return;
+    perfilLock.current = true; setSaving(true); setProfileMessage(""); setProfileError(false);
+    try {
+      const actualizado = await editarPerfil({ nombre: nombre.trim(), email: email.trim().toLowerCase(), ...(cambiaCorreo ? { password_actual: actual } : {}) });
+      setNombre(actualizado.nombre); setEmail(actualizado.email); setActual("");
+      setProfileMessage("Información personal actualizada.");
+    } catch (err) {
+      setProfileError(true); setProfileMessage(err.message);
+    } finally { perfilLock.current = false; setSaving(false); }
+  }
+
   const [saved, setSaved] = useState(() => leerFoto(photoKey));
   const [foto, setFoto] = useState(saved);
   const [busy, setBusy] = useState(false);
@@ -169,18 +204,18 @@ function PerfilPersonal({ usuario, photoKey, onSaved }) {
           </button>
         )}
       </div>
-      <label>
-        Nombre completo
-        <input readOnly value={usuario?.nombre || usuario?.name || ""} />
-      </label>
-      <label>
-        Correo electrónico
-        <input readOnly value={usuario?.email || ""} />
-      </label>
-      <p>
-        El nombre y el correo provienen de tu sesión. Su edición requiere un
-        servicio de actualización de usuarios.
-      </p>
+      <form className="bb-account-form" onSubmit={guardarPerfil}>
+        <label>Nombre completo
+          <input required minLength={2} maxLength={80} autoComplete="name" value={nombre} onChange={e => setNombre(e.target.value)} disabled={saving} />
+        </label>
+        <label>Correo electrónico
+          <input type="email" required maxLength={254} autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} disabled={saving} />
+        </label>
+        {cambiaCorreo && <><p>Confirma tu contraseña para cambiar el correo de inicio de sesión.</p><CampoPassword label="Contraseña actual" value={actual} onChange={setActual} autoComplete="current-password" disabled={saving} /></>}
+        <button type="submit" className="bb-general-primary" disabled={saving || !cambiaPerfil || (cambiaCorreo && !actual)}><Save size={18}/> {saving ? "Guardando…" : "Guardar información personal"}</button>
+        <button type="button" className="bb-general-secondary" disabled={saving || !cambiaPerfil} onClick={() => { setNombre(usuario.nombre); setEmail(usuario.email); setActual(""); setProfileMessage(""); }}>Descartar cambios del perfil</button>
+        {profileMessage && <p role={profileError ? "alert" : "status"} className={profileError ? "bb-account-error" : "bb-perfil-message"}>{profileMessage}</p>}
+      </form>
       <p>
         La fotografía se conserva únicamente en este navegador y no se envía al
         servidor.
@@ -194,7 +229,7 @@ function PerfilPersonal({ usuario, photoKey, onSaved }) {
         disabled={busy || !photoKey || foto === saved}
         onClick={guardar}
       >
-        <Save size={18} /> Guardar cambios
+        <Save size={18} /> Guardar fotografía
       </button>
       <button
         type="button"
@@ -205,7 +240,7 @@ function PerfilPersonal({ usuario, photoKey, onSaved }) {
           setMessage("");
         }}
       >
-        Descartar cambios
+        Descartar cambios de fotografía
       </button>
       {message && (
         <p role="status" className="bb-perfil-message">
@@ -216,10 +251,50 @@ function PerfilPersonal({ usuario, photoKey, onSaved }) {
   );
 }
 
+function CambiarPassword() {
+  const { editarPassword } = useAuth();
+  const [actual, setActual] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [confirmacion, setConfirmacion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [mensaje, setMensaje] = useState("");
+  const [error, setError] = useState(false);
+  const lock = useRef(false);
+  async function guardar(e) {
+    e.preventDefault();
+    if (lock.current) return;
+    setMensaje(""); setError(true);
+    if (nueva !== confirmacion) { setMensaje("Las contraseñas nuevas no coinciden."); return; }
+    if (nueva.length < 8 || new TextEncoder().encode(nueva).length > 72) { setMensaje("Usa al menos 8 caracteres y no más de 72 bytes."); return; }
+    if (actual === nueva) { setMensaje("La nueva contraseña debe ser diferente de la actual."); return; }
+    lock.current = true; setBusy(true);
+    try {
+      await editarPassword(actual, nueva);
+      setActual(""); setNueva(""); setConfirmacion(""); setError(false);
+      setMensaje("Contraseña actualizada. Utiliza la nueva la próxima vez que inicies sesión.");
+    } catch (err) { setMensaje(err.message); }
+    finally { lock.current = false; setBusy(false); }
+  }
+  return <form className="bb-account-form" onSubmit={guardar}>
+    <p>Protege tu cuenta con una contraseña diferente de las que utilizas en otros servicios.</p>
+    <CampoPassword label="Contraseña actual" value={actual} onChange={setActual} autoComplete="current-password" disabled={busy}/>
+    <CampoPassword label="Nueva contraseña" value={nueva} onChange={setNueva} autoComplete="new-password" disabled={busy} minLength={8}/>
+    <CampoPassword label="Confirmar nueva contraseña" value={confirmacion} onChange={setConfirmacion} autoComplete="new-password" disabled={busy} minLength={8}/>
+    <p>Al menos 8 caracteres. No compartas tu contraseña.</p>
+    <button type="submit" className="bb-general-primary" disabled={busy || !actual || !nueva || !confirmacion}><Lock size={18}/> {busy ? "Guardando…" : "Cambiar contraseña"}</button>
+    {mensaje && <p role={error ? "alert" : "status"} className={error ? "bb-account-error" : "bb-perfil-message"}>{mensaje}</p>}
+  </form>;
+}
+
 export default function AjustesGenerales() {
+  const { usuario, rolActivo } = useAuth();
+  return <AjustesCuenta key={`${rolActivo}-${usuario?.id ?? "invitado"}`} />;
+}
+
+function AjustesCuenta() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { usuario, autenticado, cerrarSesion } = useAuth();
+  const { usuario, autenticado, cerrarSesion, rolActivo } = useAuth();
   const accountId = usuario?.id ?? usuario?.email;
   const photoKey =
     autenticado && accountId != null && accountId !== ""
@@ -246,7 +321,7 @@ export default function AjustesGenerales() {
       setNotice("");
     } else navigate(location.state?.from || "/", { replace: true });
   };
-  const login = () => navigate("/login");
+  const login = () => navigate("/login", { state: { rol: rolActivo, desde: "/ajustes" } });
   const save = () => {
     try {
       localStorage.setItem(key, JSON.stringify(prefs));
@@ -269,6 +344,7 @@ export default function AjustesGenerales() {
             <div className="bb-general-card bb-general-profile">
               <AvatarPerfil foto={leerFoto(photoKey)} />
               <h3>{usuario?.nombre || usuario?.name || "Mi perfil"}</h3>
+              <p>{rolActivo === "comerciante" ? "Cuenta de vendedor" : "Cuenta de comprador"}</p>
               <p>
                 {autenticado
                   ? usuario?.email || "Administra tu cuenta"
@@ -332,20 +408,11 @@ export default function AjustesGenerales() {
                   </button>
                 </>
               ))}
-            {page === "clave" && (
-              <>
-                <p>
-                  {autenticado
-                    ? "El cambio de contraseña todavía no está conectado al servidor."
-                    : "Inicia sesión para administrar tu cuenta."}
-                </p>
-                {!autenticado && (
-                  <button className="bb-general-primary" onClick={login}>
-                    Iniciar sesión
-                  </button>
-                )}
-              </>
-            )}
+            {page === "clave" && (autenticado ? (
+              <CambiarPassword key={`${rolActivo}-${accountId}`} />
+            ) : (
+              <><p>Inicia sesión para administrar tu cuenta.</p><button className="bb-general-primary" onClick={login}>Iniciar sesión</button></>
+            ))}
             {page === "avisos" && (
               <>
                 {[
@@ -452,7 +519,7 @@ export default function AjustesGenerales() {
               className="bb-general-danger"
               onClick={() => {
                 cerrarSesion();
-                navigate("/login", { replace: true });
+                navigate("/login", { replace: true, state: { rol: rolActivo, desde: "/ajustes" } });
               }}
             >
               Cerrar sesión

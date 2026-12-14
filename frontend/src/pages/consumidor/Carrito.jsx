@@ -1,3 +1,7 @@
+import { QRCodeSVG } from "qrcode.react"
+import { useState, useEffect, useRef } from 'react'
+import { useAuth } from '../../context/AuthContext'
+import { crearPedido, misPedidos, cancelarPedido } from '../../services/pedidos'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -15,6 +19,27 @@ import './Carrito.css'
 
 function Carrito() {
   const navigate = useNavigate()
+  const { sesionDe } = useAuth()
+  const sesion = sesionDe('comprador')
+  const usuario = sesion?.usuario
+  const token = sesion?.token
+  const [pedidos, setPedidos] = useState([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
+  const comprador = Boolean(usuario?.rol === 'comprador' && token)
+  const otraCuenta = false
+  useEffect(() => {
+    let active = true
+    setPedidos([])
+    if (!comprador) return
+    const cargar = () => misPedidos(token).then(rows => {
+      if (active) setPedidos(rows)
+    }).catch(e => { if (active) setError(e.message) })
+    cargar()
+    const timer = setInterval(cargar, 10000)
+    return () => { active = false; clearInterval(timer) }
+  }, [token, comprador])
 
   const {
     carrito,
@@ -23,8 +48,34 @@ function Carrito() {
     eliminarProducto,
     totalCantidad,
     totalPrecio,
-    totalAhorro
+    totalAhorro,
+    vaciarCarrito
   } = useCarrito()
+
+  async function reservar() {
+    if (!comprador) {
+      navigate('/login', { state: { rol: 'comprador', desde: '/carrito' } });
+      return
+    }
+    if (lock.current || !carrito.length) return
+    lock.current = true; setBusy(true); setError('')
+    try {
+      const pedido = await crearPedido(token, carrito.map(item => ({producto_id: item.id, cantidad: item.cantidad})))
+      vaciarCarrito()
+      setPedidos(old => [{...pedido, id: pedido.pedido_id}, ...old])
+    } catch (e) { setError(e.message) }
+    finally { lock.current = false; setBusy(false) }
+  }
+
+  async function cancelar(id) {
+    if (lock.current) return
+    lock.current = true; setBusy(true); setError('')
+    try {
+      await cancelarPedido(token, id)
+      setPedidos(old => old.map(p => p.id === id ? {...p, estado: 'cancelado'} : p))
+    } catch (e) { setError(e.message) }
+    finally { lock.current = false; setBusy(false) }
+  }
 
   return (
     <>
@@ -128,6 +179,7 @@ function Carrito() {
 
             <div className="carrito-resumen">
               <h3>Resumen de compra</h3>
+              {otraCuenta && <p role="status">Tu sesión actual es de vendedor. Para reservar necesitas una cuenta de comprador. Tu carrito se conservará.</p>}
 
               <div className="carrito-fila">
                 <span>Precio original</span>
@@ -148,15 +200,27 @@ function Carrito() {
 
               <button
                 className="carrito-pagar"
-                onClick={() =>
-                  alert('El checkout se conectará en el siguiente paso.')
-                }
+                onClick={reservar} disabled={busy}
               >
-                Continuar al pago
+                {busy ? "Procesando…" : otraCuenta ? "Cambiar a cuenta de comprador" : !comprador ? "Iniciar sesión para reservar" : "Reservar pedido"}
               </button>
             </div>
           </>
         )}
+        {error && <p role="alert">{error}</p>}
+        {comprador && <div className="carrito-resumen">
+          <h3>Mis pedidos</h3>
+          <p>La reserva no es un pago. El servicio de pagos debe confirmar el cobro.</p>
+          {pedidos.map(p => <article key={p.id} className="carrito-resumen">
+            <strong>Pedido #{p.id} · ${Number(p.total).toFixed(2)}</strong>
+            <p>{({pendiente_pago:"Pendiente de pago", pagado:"Pagado", recogido:"Entregado", cancelado:"Cancelado", expirado:"Expirado"})[p.estado]}</p>
+            {p.estado === 'pendiente_pago' && <>
+              <p>Reserva hasta {new Date(p.expira_en).toLocaleString()}</p>
+              <button disabled={busy} onClick={() => cancelar(p.id)}>Cancelar reserva</button>
+            </>}
+            {p.estado === 'pagado' && p.codigo_recoleccion && <div><p>Código de recogida: <strong>{p.codigo_recoleccion}</strong></p><div style={{background: '#fff', padding: 12, display: 'inline-block', borderRadius: 8}}><QRCodeSVG value={`BITEBACK-RECOGIDA:${p.codigo_recoleccion}`} size={160} /></div><p>Muestra este QR al recibir tu pedido.</p></div>}
+          </article>)}
+        </div>}
       </section>
     </>
   )

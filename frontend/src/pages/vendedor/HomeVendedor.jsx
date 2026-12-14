@@ -1,3 +1,6 @@
+import { crearProducto, categoriasAPI, fechaLocal, horario, descuentoActual, fotoComprimida } from "../../services/productosVendedor";
+import { useAuth } from "../../context/AuthContext";
+import { listarEstablecimientos } from "../../services/establecimientos";
 import { useNavigate } from "react-router-dom";
 import MapaUbicacion, { validPoint } from "./MapaUbicacion";
 import Ajustes, { loadBusiness } from "./Ajustes";
@@ -139,11 +142,13 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
   );
 }
 
-function Publish({ onBack, onSettings, business, hidden }) {
+function Publish({ onBack, onSettings, business, hidden, token }) {
   const [name, setName] = useState("Caja sorpresa de panadería");
   const [category, setCategory] = useState("Panadería");
   const [original, setOriginal] = useState("150");
-  const [price, setPrice] = useState("60");
+  const [fecha, setFecha] = useState(fechaLocal);
+  const [savingOffer, setSavingOffer] = useState(false);
+  const guard = useRef(false);
   const [units, setUnits] = useState(5);
   const [from, setFrom] = useState("19:30");
   const [until, setUntil] = useState("21:00");
@@ -167,14 +172,9 @@ function Publish({ onBack, onSettings, business, hidden }) {
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
-  const discount =
-    original && Number(original) > 0
-      ? Math.max(
-          0,
-          Math.round((1 - Number(price || 0) / Number(original)) * 100),
-        )
-      : 0;
-  const saving = Math.max(0, Number(original || 0) - Number(price || 0));
+  const discount = descuentoActual(`${fecha}T${until}:00`);
+  const price = Number((Number(original || 0) * (100-discount)/100).toFixed(2));
+  const saving = Math.max(0, Number(original || 0) - price);
   const openCamera = async () => {
     if (photos.length >= 3) {
       showWarning(
@@ -263,8 +263,9 @@ function Publish({ onBack, onSettings, business, hidden }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (guard.current) return;
 
-    if (!business.name?.trim() || !business.address?.trim()) {
+    if (!business.id || !business.name?.trim() || !business.address?.trim()) {
       showWarning(
         "Completa la información de tu negocio",
         "Configura el nombre y la dirección en Ajustes antes de publicar.",
@@ -314,54 +315,16 @@ function Publish({ onBack, onSettings, business, hidden }) {
       return;
     }
 
+    guard.current = true; setSavingOffer(true);
     try {
-      const images = await Promise.all(
-        photos.map(
-          ({ file }) =>
-            new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result);
-              reader.onerror = reject;
-              reader.readAsDataURL(file);
-            }),
-        ),
-      );
-
-      const product = {
-        id: crypto.randomUUID(),
-        name: name.trim(),
-        category,
-        original: Number(original),
-        price: Number(price),
-        discount,
-        units: Number(units),
-        from,
-        until,
-        photos: images,
-        businessName: business.name.trim(),
-        pickupAddress: business.address.trim(),
-        pickupLatitude: business.latitude ?? null,
-        pickupLongitude: business.longitude ?? null,
-        status: "Disponible",
-        createdAt: new Date().toISOString(),
-      };
-
-      const products = JSON.parse(
-        localStorage.getItem("biteback_products") || "[]",
-      );
-
-      products.push(product);
-
-      localStorage.setItem("biteback_products", JSON.stringify(products));
-
+      const tiempos = horario(fecha, from, until);
+      const images = await Promise.all(photos.map(({file}) => fotoComprimida(file)));
+      await crearProducto(token, {establecimiento_id:business.id, nombre:name.trim(), categoria:categoriasAPI[category] || category, precio_original:Number(original), stock:Number(units), fotos:images, ...tiempos});
       setPublished(true);
     } catch (error) {
-      console.error(error);
-      showWarning(
-        "No se pudo guardar la oferta",
-        "Revisa el espacio de almacenamiento disponible e inténtalo nuevamente.",
-      );
-    }
+      showWarning("No se pudo guardar la oferta", error.message);
+    } finally { guard.current = false; setSavingOffer(false); }
+
   };
 
   return (
@@ -543,14 +506,14 @@ function Publish({ onBack, onSettings, business, hidden }) {
               />
             </label>
             <label className="field-label">
-              Precio con descuento
+              Precio actual estimado (automático)
               <input
                 className="discount-input"
                 type="number"
                 min="0"
                 step="0.01"
                 value={price}
-                onChange={(e) => setPrice(e.target.value)}
+                readOnly
               />
             </label>
           </div>
@@ -611,6 +574,7 @@ function Publish({ onBack, onSettings, business, hidden }) {
 
         <section className="form-section schedule-section">
           <h2>¿A qué hora se puede recoger?</h2>
+          <label className="field-label">Fecha de recogida<input type="date" min={fechaLocal()} value={fecha} onChange={e=>setFecha(e.target.value)} /></label>
           <div className="chips schedule-chips">
             {["Hoy por la tarde", "Al cerrar", "Mañana"].map((x, i) => (
               <button
@@ -618,6 +582,9 @@ function Publish({ onBack, onSettings, business, hidden }) {
                 className="chip"
                 key={x}
                 onClick={() => {
+                  const dia = new Date();
+                  if (i === 2) dia.setDate(dia.getDate()+1);
+                  setFecha(fechaLocal(dia));
                   if (i === 0) {
                     setFrom("19:30");
                     setUntil("21:00");
@@ -653,14 +620,14 @@ function Publish({ onBack, onSettings, business, hidden }) {
             </label>
           </div>
           <p className="hint">
-            <Clock3 size={14} /> Hoy · {from} a {until}. Publica solo lo que
+            <Clock3 size={14} /> {fecha} · {from} a {until}. Publica solo lo que
             podrás entregar en este horario.
           </p>
         </section>
       </form>
       <div className="bottom-bar">
-        <button className="publish-button" type="submit" onClick={submit}>
-          Publicar oferta <ChevronRight size={20} />
+        <button className="publish-button" type="submit" onClick={submit} disabled={savingOffer}>
+          {savingOffer ? "Publicando…" : "Publicar oferta"} <ChevronRight size={20} />
         </button>
       </div>
       {warning && !hidden && (
@@ -716,8 +683,26 @@ function Publish({ onBack, onSettings, business, hidden }) {
 }
 
 export default function HomeVendedor({ setRole }) {
+  const { usuario, token } = useAuth();
+  if (!token || usuario?.rol !== "comerciante") return <div className="app-shell"><div className="phone"><StatusBar /><main className="home-content"><p>Inicia sesión como vendedor.</p><button className="publish-button" onClick={() => setRole("comprador")}>Volver</button></main></div></div>;
+  return <PanelVendedor key={usuario.id} setRole={setRole} userId={usuario.id} token={token} />;
+}
+
+function PanelVendedor({ setRole, userId, token }) {
   const [screen, setScreen] = useState("home");
-  const [business, setBusiness] = useState(loadBusiness);
+  const [business, setBusiness] = useState(() => loadBusiness(userId));
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setLoadError("");
+    listarEstablecimientos(token).then(rows => {
+      if (active) setBusiness(loadBusiness(userId, rows[0] ?? null));
+    }).catch(err => { if (active) setLoadError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [token, userId, attempt]);
   const [settingsFrom, setSettingsFrom] = useState("home");
 
   const openSettings = (from) => {
@@ -726,9 +711,15 @@ export default function HomeVendedor({ setRole }) {
   };
 
   const closeSettings = () => {
-    setBusiness(loadBusiness());
     setScreen(settingsFrom);
   };
+
+  if (loading || loadError) return <div className="app-shell"><div className="phone"><StatusBar /><main className="home-content">
+    <h2>Mi establecimiento</h2>
+    <p role={loadError ? "alert" : "status"}>{loadError || "Consultando tu negocio…"}</p>
+    {loadError && <button className="publish-button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button>}
+    <button className="icon-button" aria-label="Volver a comprador" onClick={() => setRole("comprador")}><ArrowLeft size={20} /></button>
+  </main></div></div>;
 
   return (
     <div className="app-shell">
@@ -751,18 +742,21 @@ export default function HomeVendedor({ setRole }) {
             onBack={() => setScreen("home")}
             onSettings={() => openSettings("publish")}
             business={business}
+            token={token}
             hidden={screen !== "publish"}
           />
         )}
 
         {screen === "products" && (
           <MisProductos
+            token={token}
+            business={business}
             onBack={() => setScreen("home")}
             onPublish={() => setScreen("publish")}
           />
         )}
         {screen === "orders" && <Pedidos onBack={() => setScreen("home")} />}
-        {screen === "settings" && <Ajustes onBack={closeSettings} />}
+        {screen === "settings" && <Ajustes onBack={closeSettings} business={business} token={token} userId={userId} onSaved={setBusiness} />}
         <div className="home-indicator" />
       </div>
     </div>

@@ -4,10 +4,18 @@ import { Leaf, Mail, Lock, User, ArrowLeft, Eye, EyeOff, AlertTriangle, LoaderCi
 import { useAuth } from '../../context/AuthContext'
 import './Login.css'
 
-function Login() {
+function Login({ setRole }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, registro } = useAuth()
+  const { login, registro, rolActivo } = useAuth()
+  const esVendedor = (location.state?.rol || rolActivo) === 'comerciante'
+  const accesoCompra = location.state?.rol === 'comprador'
+  const rolRequerido = esVendedor ? 'comerciante' : 'comprador'
+
+  function volver() {
+    setRole('comprador')
+    navigate(location.state?.desde === '/carrito' ? '/carrito' : '/', { replace: true })
+  }
 
   const [esRegistro, setEsRegistro] = useState(false)
   const [nombre, setNombre] = useState('')
@@ -31,24 +39,26 @@ function Login() {
           nombre,
           email,
           password,
-          'comprador'
+          esVendedor ? 'comerciante' : 'comprador'
         )
       } else {
-        usuario = await login(email, password)
+        usuario = await login(email, password, rolRequerido)
       }
 
-      if (usuario.rol !== 'comprador') {
-        navigate('/')
+      if (usuario.rol === 'comerciante') {
+        setRole('vendedor')
+        navigate('/', { replace: true })
         return
       }
 
+      setRole('comprador')
       navigate(
         location.state?.desde || '/explorar',
         { replace: true }
       )
 
     } catch (error) {
-      setError(error.message)
+      setError(error.message === 'Failed to fetch' ? 'No se pudo conectar con el servidor. Inténtalo nuevamente.' : error.message)
     } finally {
       setCargando(false)
     }
@@ -67,7 +77,8 @@ function Login() {
       <button
         type="button"
         className="login-regresar"
-        onClick={() => navigate('/')}
+        onClick={volver}
+        disabled={cargando}
       >
         <ArrowLeft size={20} />
         Volver
@@ -85,13 +96,13 @@ function Login() {
       <div className="login-card">
 
         <h2>
-          {esRegistro ? 'Crea tu cuenta' : '¡Bienvenido de nuevo!'}
+          {esVendedor ? (esRegistro ? 'Registra tu cuenta de vendedor' : 'Acceso para vendedores') : (esRegistro ? 'Crea tu cuenta' : '¡Bienvenido de nuevo!')}
         </h2>
 
         <p className="login-subtitulo">
-          {esRegistro
-            ? 'Comienza a rescatar alimentos.'
-            : 'Inicia sesión para continuar.'}
+          {esVendedor
+            ? 'Administra tu negocio y publica tus ofertas.'
+            : accesoCompra ? 'Accede con tu cuenta de comprador para reservar. Conservaremos tu carrito.' : esRegistro ? 'Comienza a rescatar alimentos.' : 'Inicia sesión para continuar.'}
         </p>
 
         <form onSubmit={manejarEnvio}>
@@ -182,7 +193,7 @@ function Login() {
           </span>
 
           <button type="button" disabled={cargando} onClick={cambiarModo}>
-            {esRegistro ? 'Inicia sesión' : 'Regístrate'}
+            {esRegistro ? 'Inicia sesión' : esVendedor ? 'Regístrate como vendedor' : 'Regístrate'}
           </button>
         </div>
 

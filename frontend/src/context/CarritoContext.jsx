@@ -1,24 +1,40 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 
+import { useAuth } from './AuthContext'
+
 const CarritoContext = createContext()
 
 export function CarritoProvider({ children }) {
-  const [carrito, setCarrito] = useState(() => {
+  const { sesionDe } = useAuth()
+  const id = sesionDe('comprador')?.usuario.id
+  const clave = `biteback-carrito-v2-${id ?? 'invitado'}`
+  return <CarritoPorCuenta storageKey={clave}>{children}</CarritoPorCuenta>
+}
+
+function CarritoPorCuenta({ children, storageKey }) {
+  const [carritos, setCarritos] = useState(() => {
     try {
-      return JSON.parse(
-        localStorage.getItem('biteback-carrito')
-      ) || []
+      return JSON.parse(localStorage.getItem('biteback-carritos-v2') || '{}') || {}
     } catch {
-      return []
+      return {}
     }
   })
 
+  const invitado = 'biteback-carrito-v2-invitado'
+  const carrito = carritos[storageKey] || []
+  function setCarrito(update) {
+    setCarritos(prev => ({ ...prev, [storageKey]: typeof update === 'function' ? update(prev[storageKey] || []) : update }))
+  }
   useEffect(() => {
-    localStorage.setItem(
-      'biteback-carrito',
-      JSON.stringify(carrito)
-    )
-  }, [carrito])
+    try { localStorage.setItem('biteback-carritos-v2', JSON.stringify(carritos)) } catch { /* almacenamiento lleno */ }
+  }, [carritos])
+  useEffect(() => {
+    if (storageKey === invitado) return
+    setCarritos(prev => {
+      if (!(prev[invitado]?.length) || prev[storageKey]?.length) return prev
+      return { ...prev, [storageKey]: prev[invitado], [invitado]: [] }
+    })
+  }, [storageKey])
 
   function agregarProducto(producto) {
     if (producto.stock <= 0) return

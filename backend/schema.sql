@@ -89,3 +89,8 @@ CREATE TABLE IF NOT EXISTS carrito_items (
     UNIQUE (usuario_id, producto_id)
 );
 CREATE INDEX IF NOT EXISTS idx_carrito_usuario ON carrito_items(usuario_id);
+BEGIN;
+ALTER TABLE productos ADD COLUMN IF NOT EXISTS fotos TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE productos ADD COLUMN IF NOT EXISTS recogida_desde TIMESTAMPTZ;
+ALTER TABLE productos ADD COLUMN IF NOT EXISTS eliminado BOOLEAN NOT NULL DEFAULT FALSE;
+COMMIT;

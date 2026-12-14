@@ -1,300 +1,99 @@
-import { useState } from "react";
-import {
-  ArrowLeft,
-  Clock,
-  Package,
-  User,
-  CheckCircle,
-  ClipboardList,
-} from "lucide-react";
-
+import { useEffect, useState, useRef } from "react";
+import { ArrowLeft, ClipboardList, User, Package, CheckCircle, ScanLine } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
+import { listarEstablecimientos } from "../../services/establecimientos";
+import { pedidosRecibidos, validarCodigo } from "../../services/pedidos";
 import "./Pedidos.css";
-import EscanerQR, { pickupCode } from "./EscanerQR";
-import { ScanLine } from "lucide-react";
+import EscanerQR from "./EscanerQR";
 
-const demoOrders = [
-  {
-    id: "001",
-    name: "Carlos Martínez",
-    product: "Caja sorpresa de panadería",
-    units: 2,
-    total: 120,
-    time: "19:30",
-    status: "Pendiente",
-  },
-  {
-    id: "002",
-    name: "Ana García",
-    product: "Paquete de comida",
-    units: 1,
-    total: 80,
-    time: "20:00",
-    status: "Listo",
-  },
-];
+const estados = { pendiente_pago: "Pendiente", pagado: "Listo", recogido: "Entregado", cancelado: "Cancelado", expirado: "Expirado" };
 
 export default function Pedidos({ onBack }) {
+  const { token } = useAuth();
+  const [local, setLocal] = useState(null);
+  const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState("Todos");
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [orderToConfirm, setOrderToConfirm] = useState(null);
-  const [deliveredOrder, setDeliveredOrder] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [code, setCode] = useState("");
+  const [scanner, setScanner] = useState(false);
+  const [confirmar, setConfirmar] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [delivered, setDelivered] = useState(null);
+  const lock = useRef(false);
 
-  const [orders, setOrders] = useState(() => {
-    const saved = localStorage.getItem("biteback_demo_orders");
-    return saved ? JSON.parse(saved) : demoOrders;
-  });
-
-  const changeStatus = (id, status) => {
-    const updated = orders.map((order) =>
-      order.id === id ? { ...order, status } : order,
-    );
-
-    try {
-      localStorage.setItem("biteback_demo_orders", JSON.stringify(updated));
-
-      setOrders(updated);
-      return true;
-    } catch {
-      alert("No se pudieron guardar los cambios");
-      return false;
+  useEffect(() => {
+    let active = true;
+    let timer;
+    async function iniciar() {
+      try {
+        const locales = await listarEstablecimientos(token);
+        if (!active) return;
+        const est = locales[0];
+        setLocal(est || null);
+        if (!est) return;
+        async function cargar() {
+          try {
+            const rows = await pedidosRecibidos(token, est.id);
+            if (active) setOrders(rows);
+          } catch (e) { if (active) setError(e.message); }
+        }
+        await cargar();
+        if (active) timer = setInterval(cargar, 10000);
+      } catch (e) { if (active) setError(e.message); }
+      finally { if (active) setLoading(false); }
     }
-  };
+    iniciar();
+    return () => { active = false; clearInterval(timer); };
+  }, [token]);
 
-  const confirmDelivery = () => {
-    if (!orderToConfirm) return;
-
-    const saved = changeStatus(orderToConfirm.id, "Entregado");
-
-    if (saved) {
-      setDeliveredOrder(orderToConfirm);
-      setOrderToConfirm(null);
-    }
-  };
-  const verifyPickup = (code) => {
-    if (!code.startsWith("BITEBACK-RECOGIDA:")) return "Código desconocido. Utiliza un QR de recogida de Bite Back.";
-    const order = orders.find(o => pickupCode(o.id) === code);
-    if (!order) return "No se encontró el pedido.";
-    if (typeof scannerOpen === "string" && order.id !== scannerOpen) return "El código corresponde a otro pedido.";
-    if (order.status === "Entregado") return "Este pedido ya fue entregado.";
-    if (order.status !== "Listo") return "El pedido todavía no está listo.";
-    setScannerOpen(false);
-    setOrderToConfirm(order);
+  function preparar(codigo) {
+    if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(codigo)) return "Introduce el código válido de seis caracteres.";
+    setCode(codigo); setScanner(false); setConfirmar(true); setError("");
     return null;
-  };
-  const filteredOrders = orders.filter(
-    (order) => filter === "Todos" || order.status === filter,
-  );
+  }
 
-  return (
-    <div className="pd-container">
-      <header className="pd-header">
-        <button type="button" onClick={onBack}>
-          <ArrowLeft size={22} />
-        </button>
-        <h2>Pedidos y recogidas</h2>
-      </header>
+  async function entregar() {
+    if (!local || lock.current) return;
+    const codigo = code.trim().toUpperCase();
+    if (!/^[A-Z2-9]{6}$/.test(codigo)) { setError("Introduce el código de seis caracteres del comprador."); return; }
 
-      <p className="pd-demo">Pedidos de demostración</p>
-      <button type="button" className="pd-action bb-qr-trigger" onClick={() => setScannerOpen(true)}><ScanLine size={20} /> Escanear QR de recogida</button>
+    lock.current = true; setBusy(true); setError("");
+    try {
+      const result = await validarCodigo(token, local.id, codigo);
+      setConfirmar(false);
+      setDelivered(result.pedido_id);
+      setCode("");
+      setOrders(old => old.map(p => p.id === result.pedido_id ? {...p, estado:"recogido"} : p));
+    } catch (e) { setError(e.message); setConfirmar(false); }
+    finally { lock.current = false; setBusy(false); }
+  }
 
-      <div className="pd-summary">
-        {["Pendiente", "Listo", "Entregado"].map((status) => (
-          <div className="pd-summary-card" key={status}>
-            <strong>
-              {orders.filter((order) => order.status === status).length}
-            </strong>
-            <span>{status}s</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="pd-filters">
-        {["Todos", "Pendiente", "Listo", "Entregado"].map((item) => (
-          <button
-            type="button"
-            key={item}
-            className={filter === item ? "pd-selected" : ""}
-            onClick={() => setFilter(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-
-      {filteredOrders.length === 0 && (
-        <div className="pd-empty">
-          <ClipboardList size={45} />
-          <h3>No hay pedidos</h3>
-          <p>No tienes pedidos en esta categoría.</p>
-        </div>
-      )}
-
-      {filteredOrders.map((order) => (
-        <article className="pd-card" key={order.id}>
-          <div className="pd-card-header">
-            <strong>Pedido #{order.id}</strong>
-
-            <span className={`pd-status ${order.status.toLowerCase()}`}>
-              {order.status}
-            </span>
-          </div>
-
-          <p>
-            <User size={17} />
-            {order.name}
-          </p>
-
-          <h3>{order.product}</h3>
-
-          <p>
-            <Package size={17} />
-            {order.units} unidades
-          </p>
-
-          <p>
-            <Clock size={17} />
-            Recogida: {order.time}
-          </p>
-
-          <div className="pd-total">
-            <span>Total del pedido</span>
-            <strong>${order.total.toFixed(2)}</strong>
-          </div>
-
-          {order.status === "Pendiente" && (
-            <button
-              className="pd-action"
-              onClick={() => changeStatus(order.id, "Listo")}
-            >
-              Marcar como listo
-            </button>
-          )}
-
-          {order.status === "Listo" && (
-            <button
-              className="pd-action"
-              onClick={() => setScannerOpen(order.id)}
-            >
-              Verificar recogida
-            </button>
-          )}
-
-          {order.status === "Entregado" && (
-            <div className="pd-completed">
-              <CheckCircle size={19} />
-              Entrega completada
-            </div>
-          )}
-        </article>
-      ))}
-
-      {scannerOpen && <EscanerQR orders={orders} onVerify={verifyPickup} onClose={() => setScannerOpen(false)} />}
-
-      {orderToConfirm && (
-        <div
-          className="pd-modal-overlay"
-          onClick={() => setOrderToConfirm(null)}
-        >
-          <div
-            className="pd-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pd-confirm-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="pd-close-modal"
-              aria-label="Cerrar"
-              onClick={() => setOrderToConfirm(null)}
-            >
-              ×
-            </button>
-
-            <div className="pd-modal-icon">
-              <CheckCircle size={36} />
-            </div>
-
-            <h3 id="pd-confirm-title">¿Confirmar entrega?</h3>
-
-            <p>Asegúrate de que el comprador haya recibido su paquete.</p>
-
-            <div className="pd-order-detail">
-              <div className="pd-detail-row">
-                <span>Pedido</span>
-                <strong>#{orderToConfirm.id}</strong>
-              </div>
-
-              <div className="pd-detail-row">
-                <span>Comprador</span>
-                <strong>{orderToConfirm.name}</strong>
-              </div>
-
-              <hr />
-
-              <h4>{orderToConfirm.product}</h4>
-
-              <div className="pd-detail-row">
-                <span>{orderToConfirm.units} unidades</span>
-                <strong className="pd-modal-price">
-                  ${orderToConfirm.total.toFixed(2)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="pd-modal-actions">
-              <button
-                type="button"
-                className="pd-confirm-btn"
-                onClick={confirmDelivery}
-              >
-                <CheckCircle size={19} />
-                Confirmar entrega
-              </button>
-
-              <button
-                type="button"
-                className="pd-cancel-btn"
-                onClick={() => setOrderToConfirm(null)}
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {deliveredOrder && (
-        <div className="pd-modal-overlay">
-          <div className="pd-modal pd-success-modal">
-            <div className="pd-success-icon">
-              <CheckCircle size={48} />
-            </div>
-
-            <h3>¡Entrega exitosa!</h3>
-
-            <p>
-              El pedido #{deliveredOrder.id} se ha marcado como entregado
-              correctamente.
-            </p>
-
-            <div className="pd-eco-message">
-              <span>🌱</span>
-              <p>
-                ¡Gracias por contribuir a reducir el desperdicio de alimentos!
-              </p>
-            </div>
-
-            <button
-              type="button"
-              className="pd-action"
-              onClick={() => setDeliveredOrder(null)}
-            >
-              Continuar
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  return <div className="pd-container">
+    <header className="pd-header"><button type="button" onClick={onBack} aria-label="Volver"><ArrowLeft size={22}/></button><h2>Pedidos y recogidas</h2></header>
+    <p>{local?.nombre || "Mi establecimiento"}</p>
+    {loading && <p role="status">Consultando pedidos…</p>}
+    {!loading && !local && !error && <p>Configura primero tu establecimiento.</p>}
+    {error && <p role="alert">{error}</p>}
+    {local && <form className="pd-card" onSubmit={e => { e.preventDefault(); const msg = preparar(code.trim().toUpperCase()); if (msg) setError(msg); }}>
+      <h3><ScanLine size={20}/> Validar recogida</h3>
+      <button type="button" className="pd-action bb-qr-trigger" disabled={busy} onClick={() => setScanner(true)}>Escanear QR de recogida</button>
+      <label>Código del comprador <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={6} required autoComplete="off" placeholder="ABC234"/></label>
+      <button className="pd-action" disabled={busy} type="submit">{busy ? "Validando…" : "Revisar entrega"}</button>
+    </form>}
+    <div className="pd-summary">{["Pendiente","Listo","Entregado"].map(s => <div className="pd-summary-card" key={s}><strong>{orders.filter(p => estados[p.estado] === s).length}</strong><span>{s}</span></div>)}</div>
+    <div className="pd-filters">{["Todos","Pendiente","Listo","Entregado","Cancelado","Expirado"].map(s => <button type="button" key={s} className={filter===s?"pd-selected":""} onClick={()=>setFilter(s)}>{s}</button>)}</div>
+    {!loading && !orders.some(p=>filter==="Todos" || estados[p.estado]===filter) && <div className="pd-empty"><ClipboardList size={45}/><h3>No hay pedidos</h3></div>}
+    {orders.filter(p=>filter==="Todos" || estados[p.estado]===filter).map(p=><article className="pd-card" key={p.id}>
+      <div className="pd-card-header"><strong>Pedido #{p.id}</strong><span className={`pd-status ${estados[p.estado]?.toLowerCase()}`}>{estados[p.estado]}</span></div>
+      <p><User size={17}/> {p.comprador_nombre || `Comprador #${p.comprador_id}`}</p>
+      {(Array.isArray(p.items)?p.items:[]).map((item,i)=><p key={i}><Package size={17}/> {item.nombre} · {item.cantidad} unidades</p>)}
+      <div className="pd-total"><span>Total</span><strong>${Number(p.total).toFixed(2)}</strong></div>
+      {p.estado==="pagado" && <p>Pagado. Solicita el código al entregar.</p>}
+      {p.estado==="recogido" && <div className="pd-completed"><CheckCircle size={19}/> Entrega completada</div>}
+    </article>)}
+    {scanner && <EscanerQR onVerify={preparar} onClose={() => setScanner(false)} />}
+    {confirmar && <div className="pd-modal-overlay"><div className="pd-modal" role="dialog" aria-modal="true" aria-labelledby="pd-confirm-real"><h3 id="pd-confirm-real">¿Confirmar entrega?</h3><p>Confirma que el comprador recibió su paquete. El servidor comprobará el código y el pago.</p><p>Código: <strong>{code}</strong></p><div className="pd-modal-actions"><button type="button" className="pd-confirm-btn" disabled={busy} onClick={entregar}>{busy ? "Validando…" : "Confirmar entrega"}</button><button type="button" className="pd-cancel-btn" disabled={busy} onClick={() => setConfirmar(false)}>Cancelar</button></div></div></div>}
+    {delivered!==null && <div className="pd-modal-overlay"><div className="pd-modal pd-success-modal" role="dialog" aria-modal="true"><CheckCircle size={48}/><h3>¡Entrega exitosa!</h3><p>Pedido #{delivered} entregado.</p><button className="pd-action" onClick={()=>setDelivered(null)}>Continuar</button></div></div>}
+  </div>;
 }

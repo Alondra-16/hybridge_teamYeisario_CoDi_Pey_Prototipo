@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
-import { QRCodeSVG } from "qrcode.react";
 import { Camera, ScanLine } from "lucide-react";
 import "./EscanerQR.css";
 
-export const pickupCode = (id) => `BITEBACK-RECOGIDA:${id}`;
+export const pickupCode = (codigo) => `BITEBACK-RECOGIDA:${codigo}`;
 
-export default function EscanerQR({ orders, onVerify, onClose }) {
+export default function EscanerQR({ onVerify, onClose }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const frameRef = useRef(0);
@@ -17,7 +16,6 @@ export default function EscanerQR({ orders, onVerify, onClose }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [code, setCode] = useState("");
-  const [demo, setDemo] = useState("");
 
   const stop = () => {
     session.current++;
@@ -34,7 +32,12 @@ export default function EscanerQR({ orders, onVerify, onClose }) {
 
   const verify = (value) => {
     stop(); setActive(false); setBusy(false);
-    const error = verifyRef.current(value.trim());
+    const codigo = value.trim().toUpperCase().replace(/^BITEBACK-RECOGIDA:/, "");
+    if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(codigo)) {
+      setMessage("Código inválido. Usa el QR real o los seis caracteres del comprador."); return;
+    }
+    setMessage("");
+    const error = verifyRef.current(codigo);
     if (error) setMessage(error);
   };
   const start = async () => {
@@ -85,19 +88,11 @@ export default function EscanerQR({ orders, onVerify, onClose }) {
           <Camera size={18} /> {busy ? "Abriendo cámara…" : active ? "Detener cámara" : "Abrir cámara"}
         </button>
         <label className="bb-qr-label">Código de recogida
-          <input value={code} onChange={e => setCode(e.target.value)} placeholder="BITEBACK-RECOGIDA:002" />
+          <input value={code} onChange={e => setCode(e.target.value)} placeholder="ABC234" />
         </label>
         <button type="button" className="pd-action" disabled={!code.trim()} onClick={() => verify(code)}><ScanLine size={18} /> Verificar código</button>
         {message && <p className="bb-qr-error" role="alert">{message}</p>}
-        <details className="bb-qr-demo">
-          <summary>Generar QR de prueba</summary>
-          <p>Solo demostración local. No acredita un pago.</p>
-          <select aria-label="Pedido de prueba" value={demo} onChange={e => setDemo(e.target.value)}>
-            <option value="">Selecciona un pedido</option>
-            {orders.map(o => <option key={o.id} value={o.id}>#{o.id} — {o.status}</option>)}
-          </select>
-          {demo && <div className="bb-qr-code"><QRCodeSVG value={pickupCode(demo)} size={160} /><code>{pickupCode(demo)}</code></div>}
-        </details>
+
         <button type="button" className="pd-cancel-btn bb-qr-close" onClick={() => { stop(); onClose(); }}>Cancelar</button>
       </div>
     </div>

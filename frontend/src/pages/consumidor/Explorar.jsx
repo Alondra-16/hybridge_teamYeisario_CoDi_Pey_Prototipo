@@ -47,7 +47,7 @@ function Explorar() {
       .includes(busqueda.toLowerCase())
 
     const coincideCategoria =
-      categoria === 'todos' || producto.categoria === categoria
+      categoria === 'todos' || ({ 'Panadería':'panaderia', 'Comida corrida':'comida', 'Cafetería':'bebidas', 'Postres':'postres', 'Frescos':'saludable' }[producto.categoria] || producto.categoria) === categoria
 
     return coincideBusqueda && coincideCategoria
   })

@@ -1,3 +1,4 @@
+import { inventario, actualizarProducto, eliminarProducto, normalizar, categoriasAPI, horario, fechaLocal, fotoComprimida } from "../../services/productosVendedor";
 import { useState, useRef, useEffect } from "react";
 import {
   ArrowLeft,
@@ -14,10 +15,26 @@ import {
 
 import "./MisProductos.css";
 
-export default function MisProductos({ onBack, onPublish }) {
-  const [products, setProducts] = useState(() => {
-    return JSON.parse(localStorage.getItem("biteback_products") || "[]");
-  });
+export default function MisProductos({ onBack, onPublish, token, business }) {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  async function refresh() {
+    setLoading(true); setError("");
+    try { setProducts(business?.id ? (await inventario(token,business.id)).map(normalizar) : []); }
+    catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { refresh(); }, [token,business?.id]);
+  async function mutate(action) {
+    if (lock.current) return false;
+    lock.current = true; setBusy(true);
+    try { await action(); await refresh(); return true; }
+    catch (e) { alert(e.message); return false; }
+    finally { lock.current=false; setBusy(false); }
+  }
   const [productToDelete, setProductToDelete] = useState(null);
   const [deletedProduct, setDeletedProduct] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -105,24 +122,13 @@ export default function MisProductos({ onBack, onPublish }) {
     setEditingProduct(null);
   };
 
-  const saveProducts = (updated) => {
-    try {
-      localStorage.setItem("biteback_products", JSON.stringify(updated));
-      setProducts(updated);
-      return true;
-    } catch (error) {
-      alert("No se pudieron guardar los cambios. Revisa el espacio disponible.");
-      return false;
-    }
-  };
-
   const deleteProduct = (id) => {
     setProductToDelete(products.find((product) => product.id === id) || null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!productToDelete) return;
-    if (saveProducts(products.filter((product) => product.id !== productToDelete.id))) {
+    if (await mutate(() => eliminarProducto(token, productToDelete.id))) {
       setDeletedProduct(productToDelete);
       setProductToDelete(null);
     }
@@ -140,18 +146,9 @@ export default function MisProductos({ onBack, onPublish }) {
     return () => window.removeEventListener("keydown", handleEscape);
   }, [productToDelete, deletedProduct]);
 
-  const toggleStatus = (id) => {
-    saveProducts(
-      products.map((product) =>
-        product.id === id
-          ? {
-              ...product,
-              status:
-                product.status === "Disponible" ? "Pausado" : "Disponible",
-            }
-          : product,
-      ),
-    );
+  const toggleStatus = async (id) => {
+    const item = products.find(p => p.id === id);
+    if (item) await mutate(() => actualizarProducto(token,id,{activo:item.status !== "Disponible"}));
   };
 
   const editProduct = (product) => {
@@ -172,17 +169,7 @@ export default function MisProductos({ onBack, onPublish }) {
     }
 
     try {
-    const images = await Promise.all(
-      files.slice(0, available).map(
-        (file) =>
-          new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          }),
-      ),
-    );
+    const images = await Promise.all(files.slice(0, available).map(fotoComprimida));
 
     setEditingProduct((prev) =>
       prev && prev.id === productId
@@ -204,12 +191,11 @@ export default function MisProductos({ onBack, onPublish }) {
     }));
   };
 
-  const saveEdit = () => {
+  const saveEdit = async () => {
     if (!editingProduct) return;
 
     const name = editingProduct.name.trim();
     const original = Number(editingProduct.original);
-    const price = Number(editingProduct.price);
     const units = Number(editingProduct.units);
     const from = editingProduct.from || "";
     const until = editingProduct.until || "";
@@ -224,9 +210,6 @@ export default function MisProductos({ onBack, onPublish }) {
       !name ||
       !Number.isFinite(original) ||
       original <= 0 ||
-      !Number.isFinite(price) ||
-      price <= 0 ||
-      price > original ||
       String(editingProduct.units).trim() === "" ||
       !Number.isInteger(units) ||
       units < 0
@@ -235,25 +218,11 @@ export default function MisProductos({ onBack, onPublish }) {
       return;
     }
 
-    const saved = saveProducts(
-      products.map((item) =>
-        item.id === editingProduct.id
-          ? {
-              ...item,
-              ...editingProduct,
-              name,
-              original,
-              price,
-              units,
-              from,
-              until,
-              discount: Math.round((1 - price / original) * 100),
-            }
-          : item,
-      ),
-    );
+    try {
+      const tiempos = horario(editingProduct.fecha,from,until);
+      if (await mutate(() => actualizarProducto(token, editingProduct.id, {nombre:name,categoria:categoriasAPI[editingProduct.category] || editingProduct.category,precio_original:original,stock:units,fotos:editingProduct.photos,...tiempos}))) cancelEdit();
+    } catch(e) { alert(e.message); }
 
-    if (saved) cancelEdit();
   };
 
   return (
@@ -273,7 +242,9 @@ export default function MisProductos({ onBack, onPublish }) {
 
       <p className="mp-count">{products.length} productos publicados</p>
 
-      {products.length === 0 && (
+      {loading && <p role="status">Consultando productos…</p>}
+      {error && <p role="alert">{error} <button onClick={refresh}>Reintentar</button></p>}
+      {!loading && !error && products.length === 0 && (
         <div className="mp-empty">
           <Package size={48} />
           <h3>Aún no tienes productos</h3>
@@ -309,7 +280,7 @@ export default function MisProductos({ onBack, onPublish }) {
 
             <p>
               <Clock size={16} />
-              {product.from} - {product.until}
+              {product.fecha} · {product.from || "—"} - {product.until}
             </p>
 
             <span
@@ -319,7 +290,7 @@ export default function MisProductos({ onBack, onPublish }) {
                   : "mp-paused"
               }
             >
-              {product.units === 0 ? "Agotado" : product.status}
+              {new Date(product.caduca_en) <= new Date() ? "Caducado" : product.units === 0 ? "Agotado" : product.status}
             </span>
           </div>
 
@@ -329,7 +300,7 @@ export default function MisProductos({ onBack, onPublish }) {
               Editar
             </button>
 
-            <button type="button" onClick={() => toggleStatus(product.id)}>
+            <button type="button" onClick={() => toggleStatus(product.id)} disabled={busy}>
               {product.status === "Disponible" ? (
                 <Pause size={17} />
               ) : (
@@ -361,7 +332,7 @@ export default function MisProductos({ onBack, onPublish }) {
               <b>${Number(productToDelete.price).toFixed(2)}</b>
             </div>
             <p className="mp-delete-warning">Esta acción no se puede deshacer.</p>
-            <button type="button" className="mp-confirm-delete" onClick={confirmDelete}><Trash2 size={18} /> Eliminar publicación</button>
+            <button type="button" className="mp-confirm-delete" onClick={confirmDelete} disabled={busy}><Trash2 size={18} /> Eliminar publicación</button>
             <button type="button" className="mp-dismiss-delete" autoFocus onClick={() => setProductToDelete(null)}>Cancelar</button>
           </div>
         </div>
@@ -467,18 +438,7 @@ export default function MisProductos({ onBack, onPublish }) {
               }
             />
 
-            <label>Precio con descuento</label>
-            <input
-              type="number"
-              value={editingProduct.price}
-              onChange={(e) =>
-                setEditingProduct({
-                  ...editingProduct,
-                  price: e.target.value,
-                })
-              }
-            />
-
+            <p>El descuento se calcula automáticamente según la caducidad.</p>
             <label>Unidades disponibles</label>
             <input
               type="number"
@@ -492,6 +452,7 @@ export default function MisProductos({ onBack, onPublish }) {
               }
             />
 
+            <label>Fecha de recogida<input type="date" min={fechaLocal()} value={editingProduct.fecha} onChange={e=>setEditingProduct(prev=>({...prev,fecha:e.target.value}))}/></label>
             <label htmlFor="mp-edit-from">Horario de recogida: desde</label>
             <input
               id="mp-edit-from"
@@ -512,7 +473,7 @@ export default function MisProductos({ onBack, onPublish }) {
               }
             />
 
-            <button type="button" className="mp-save-edit" onClick={saveEdit}>
+            <button type="button" className="mp-save-edit" onClick={saveEdit} disabled={busy}>
               Guardar cambios
             </button>
 

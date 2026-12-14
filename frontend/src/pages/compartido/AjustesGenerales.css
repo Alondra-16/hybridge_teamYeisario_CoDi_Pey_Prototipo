@@ -229,3 +229,13 @@
   background: var(--bb-selector, #d1e4d1);
   color: var(--bb-text, #183b2b);
 }
+
+
+/* Formularios de cuenta: comparten los colores del modo claro y oscuro. */
+.bb-account-form { display: flex; flex-direction: column; gap: 12px; }
+.bb-account-form input { box-sizing: border-box; min-width: 0; }
+.bb-password-field { display: flex; position: relative; align-items: center; width: 100%; }
+.bb-general-detail .bb-password-field input { padding-right: 44px; }
+.bb-password-eye { position: absolute; right: 5px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 7px; background: transparent; color: var(--bb-muted, #52665a); cursor: pointer; }
+.bb-general .bb-account-error { color: #b91c1c; padding: 10px; border: 1px solid #dc7777; border-radius: 10px; }
+[data-theme="dark"] .bb-general .bb-account-error { color: #fca5a5; }
