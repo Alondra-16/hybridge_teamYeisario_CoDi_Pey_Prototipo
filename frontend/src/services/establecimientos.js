@@ -1,4 +1,4 @@
-const API_URL = "http://127.0.0.1:8001/api/establecimientos";
+const API_URL = "https://biteback-api-buc5ezbnfrgjd8bk.brazilsouth-01.azurewebsites.net/api/establecimientos";
 
 async function solicitud(token, ruta = "", method = "GET", body) {
   if (!token) throw new Error("Inicia sesión como vendedor.");

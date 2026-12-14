@@ -1,4 +1,4 @@
-const BASE = "http://127.0.0.1:8001/api/pedidos";
+const BASE = "https://biteback-api-buc5ezbnfrgjd8bk.brazilsouth-01.azurewebsites.net/api/pedidos";
 
 async function request(token, path = "", method = "GET", body) {
   if (!token) {

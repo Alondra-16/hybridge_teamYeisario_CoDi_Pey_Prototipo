@@ -1,5 +1,5 @@
-const API_BACKEND = 'http://127.0.0.1:8001/api'
-const API_PAGOS_CODI = 'http://127.0.0.1:8000'
+const API_BACKEND = 'https://biteback-api-buc5ezbnfrgjd8bk.brazilsouth-01.azurewebsites.net/api'
+const API_PAGOS_CODI = 'https://biteback-codi-gze4e3frh8hvapen.brazilsouth-01.azurewebsites.net'
 
 export async function generarCobroCodiQR({ pedidoId, monto, concepto }) {
   const respuesta = await fetch(`${API_PAGOS_CODI}/pagos/codi/qr`, {
