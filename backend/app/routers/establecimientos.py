@@ -32,6 +32,24 @@ async def mis_establecimientos(user: dict = Depends(comerciante)):
     return [dict(f) for f in filas]
 
 
+@router.put("/{establecimiento_id}")
+async def actualizar(establecimiento_id: int, body: EstablecimientoIn, user: dict = Depends(comerciante)):
+    # La propiedad se comprueba en la misma consulta que actualiza los datos.
+    fila = await db.pool.fetchrow(
+        """
+        UPDATE establecimientos
+        SET nombre = $1, direccion = $2, telefono = $3, lat = $4, lng = $5
+        WHERE id = $6 AND usuario_id = $7 AND activo
+        RETURNING id, nombre, direccion, telefono, lat, lng
+        """,
+        body.nombre, body.direccion, body.telefono, body.lat, body.lng,
+        establecimiento_id, user["id"],
+    )
+    if not fila:
+        raise HTTPException(404, "Establecimiento no encontrado o no autorizado")
+    return dict(fila)
+
+
 @router.get("/{establecimiento_id}")
 async def detalle(establecimiento_id: int):
     fila = await db.pool.fetchrow(

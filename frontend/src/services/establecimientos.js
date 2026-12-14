@@ -1,0 +1,42 @@
+const API_URL = "http://127.0.0.1:8001/api/establecimientos";
+
+async function solicitud(token, ruta = "", method = "GET", body) {
+  if (!token) throw new Error("Inicia sesión como vendedor.");
+
+  let response;
+
+  try {
+    response = await fetch(`${API_URL}${ruta}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new Error(
+      "No se pudo conectar con el servidor. Comprueba que FastAPI esté iniciado.",
+    );
+  }
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(
+      typeof data?.detail === "string"
+        ? data.detail
+        : `No se pudo completar la solicitud (${response.status}).`,
+    );
+  }
+
+  return data;
+}
+
+export const listarEstablecimientos = (token) => solicitud(token, "/mios");
+
+export const crearEstablecimiento = (token, datos) =>
+  solicitud(token, "", "POST", datos);
+
+export const actualizarEstablecimiento = (token, id, datos) =>
+  solicitud(token, `/${encodeURIComponent(id)}`, "PUT", datos);

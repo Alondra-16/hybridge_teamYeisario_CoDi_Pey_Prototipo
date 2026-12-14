@@ -1,0 +1,435 @@
+body {
+  margin: 0;
+  min-width: 320px;
+  font-family: Inter, system-ui, sans-serif;
+  background: #eef1ef;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* Paleta general de Bite Back */
+
+.phone {
+  --bb-primary: #15803D;
+  --bb-background: #E3F0E3;
+  --bb-header: #EFF6ED;
+  --bb-surface: #F2F7EF;
+  --bb-selector: #D1E4D1;
+  --bb-border: #C9DCC9;
+}
+
+/* Contenedor del comprador */
+
+.comprador-screen {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: none;
+}
+
+.comprador-screen::-webkit-scrollbar {
+  display: none;
+}
+
+.comprador-screen > .header {
+  flex-shrink: 0;
+}
+
+.comprador-phone .home-indicator {
+  z-index: 50;
+}
+
+/* Fondo de ambos roles */
+
+.app-shell .phone,
+.phone .comprador-screen,
+.phone .home-content,
+.comprador-phone .buyer-home {
+  background: var(--bb-background);
+}
+
+/* Encabezados */
+
+.phone .status,
+.phone .header {
+  background: var(--bb-header);
+}
+
+.phone .icon-button {
+  background: var(--bb-selector);
+  color: #374151;
+}
+
+/* Logo */
+
+.phone .brand-mark {
+  color: var(--bb-primary);
+}
+
+/* Selector de roles */
+
+.phone .mode-switch {
+  background: var(--bb-selector);
+}
+
+.phone .mode-switch button.selected {
+  background: var(--bb-surface);
+  color: var(--bb-primary);
+}
+
+/* Tarjeta de acción principal */
+
+.phone .add-card {
+  background: var(--bb-primary);
+  color: white;
+  box-shadow: 0 4px 12px #15803D24;
+}
+
+.phone .add-card:hover {
+  background: #166C35;
+}
+
+.phone .plus-circle {
+  background: var(--bb-surface);
+  color: var(--bb-primary);
+}
+
+/* Menús */
+
+.phone .menu-list {
+  background: var(--bb-surface);
+  border-color: var(--bb-border);
+}
+
+.phone .menu-row {
+  background: var(--bb-surface);
+}
+
+.phone .menu-row + .menu-row {
+  border-top-color: #DFEADF;
+}
+
+.phone .menu-row:hover {
+  background: #E7F0E3;
+}
+
+.phone .menu-icon {
+  background: var(--bb-background);
+  color: var(--bb-primary);
+}
+
+/* Adaptación para celulares */
+
+@media (max-width: 430px) {
+  .comprador-phone {
+    min-height: 0;
+    height: 100dvh;
+  }
+}
+
+/* =========================
+   SWITCH DE MODO OSCURO
+========================= */
+
+.bb-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bb-theme-switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 30px;
+  background: #a5b7ad;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease;
+}
+
+.bb-theme-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  background: white;
+  color: #15803d;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+}
+
+.bb-theme-switch[aria-checked="true"] {
+  background: #24834f;
+}
+
+.bb-theme-switch[aria-checked="true"] .bb-theme-thumb {
+  transform: translateX(18px);
+}
+
+.bb-theme-switch:focus-visible {
+  outline: 2px solid #65cf92;
+  outline-offset: 3px;
+}
+
+/* =========================
+   PALETA OSCURA
+========================= */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-theme="dark"] body,
+[data-theme="dark"] .app-shell {
+  background: #0d1511;
+}
+
+:root[data-theme="dark"] .phone {
+  --bb-primary: #24834f;
+  --bb-background: #131e19;
+  --bb-header: #131e19;
+  --bb-surface: #1c2b23;
+  --bb-selector: #203a2d;
+  --bb-border: #34483d;
+
+  --bb-text: #e1f2e9;
+  --bb-muted: #a5b7ad;
+  --bb-accent: #65cf92;
+
+  background: var(--bb-background);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+/* Fondos */
+
+[data-theme="dark"] .phone .status,
+[data-theme="dark"] .phone .header,
+[data-theme="dark"] .phone .home-content,
+[data-theme="dark"] .phone .comprador-screen,
+[data-theme="dark"] .phone .buyer-home {
+  background: var(--bb-background);
+  color: var(--bb-text);
+}
+
+/* Textos */
+
+[data-theme="dark"] .phone .brand p {
+  color: var(--bb-muted);
+}
+
+[data-theme="dark"] .phone .brand-mark {
+  color: var(--bb-accent);
+}
+
+[data-theme="dark"] .phone .business h2 {
+  color: var(--bb-text);
+}
+
+/* Selector de roles */
+
+[data-theme="dark"] .phone .mode-switch {
+  background: var(--bb-selector);
+}
+
+[data-theme="dark"] .phone .mode-switch button {
+  color: var(--bb-muted);
+}
+
+[data-theme="dark"] .phone .mode-switch .selected {
+  background: var(--bb-surface);
+  color: var(--bb-accent);
+}
+
+/* Boton principal */
+
+[data-theme="dark"] .phone .add-card {
+  background: var(--bb-primary);
+  color: white;
+}
+
+[data-theme="dark"] .phone .plus-circle {
+  background: #e1f2e9;
+  color: var(--bb-primary);
+}
+
+/* Menu inferior */
+
+[data-theme="dark"] .phone .menu-list,
+[data-theme="dark"] .phone .menu-row {
+  background: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+[data-theme="dark"] .phone .menu-row:hover {
+  background: var(--bb-selector);
+}
+
+[data-theme="dark"] .phone .menu-icon {
+  background: var(--bb-selector);
+  color: var(--bb-accent);
+}
+
+[data-theme="dark"] .phone .icon-button,
+[data-theme="dark"] .phone .chevron {
+  color: var(--bb-muted);
+}
+
+[data-theme="dark"] .phone .home-indicator {
+  background: var(--bb-text);
+}
+
+/* ========================================
+   MODO OSCURO - TODAS LAS PANTALLAS
+======================================== */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bb-background: #131e19;
+  --bb-surface: #1c2b23;
+  --bb-selector: #203a2d;
+  --bb-border: #34483d;
+  --bb-text: #e1f2e9;
+  --bb-muted: #a5b7ad;
+  --bb-accent: #65cf92;
+  --bb-primary: #24834f;
+}
+
+/* Encabezados */
+
+[data-theme="dark"] .phone .app-header,
+[data-theme="dark"] .phone .header,
+[data-theme="dark"] .phone .publish-header,
+[data-theme="dark"] .phone .bottom-bar {
+  background-color: var(--bb-background);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+[data-theme="dark"] .phone .app-header h1,
+[data-theme="dark"] .phone .header strong {
+  color: var(--bb-text);
+}
+
+/* Campos de texto */
+
+[data-theme="dark"] .phone input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .phone textarea,
+[data-theme="dark"] .phone select {
+  background-color: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+[data-theme="dark"] .phone input::placeholder,
+[data-theme="dark"] .phone textarea::placeholder {
+  color: var(--bb-muted);
+  opacity: 1;
+}
+
+/* Contenedores de búsqueda */
+
+[data-theme="dark"] .phone :is(
+  .search-box,
+  .search-bar,
+  .search-input,
+  .search-container,
+  .explorar-search
+) {
+  background-color: var(--bb-surface);
+  color: var(--bb-muted);
+  border-color: var(--bb-border);
+}
+
+/* Categorías y filtros */
+
+[data-theme="dark"] .phone .chip,
+[data-theme="dark"] .phone :is(
+  [class*="categor"],
+  [class*="filter"],
+  [class*="filtro"]
+) > button {
+  background-color: var(--bb-selector);
+  color: var(--bb-muted);
+  border-color: var(--bb-border);
+}
+
+[data-theme="dark"] .phone .chip.active,
+[data-theme="dark"] .phone :is(
+  [class*="categor"],
+  [class*="filter"],
+  [class*="filtro"]
+) > button:is(.active, .selected, [aria-pressed="true"]) {
+  background-color: var(--bb-primary);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+/* Botones secundarios */
+
+[data-theme="dark"] .phone .icon-button,
+[data-theme="dark"] .phone .camera-cancel,
+[data-theme="dark"] .phone .cart-button {
+  background-color: var(--bb-selector);
+  color: var(--bb-accent);
+}
+
+/* Tarjetas y ventanas */
+
+[data-theme="dark"] .phone :is(
+  .product-card,
+  .producto-card,
+  .tarjeta-producto,
+  .cart-item,
+  .carrito-item,
+  .cart-summary,
+  .carrito-resumen,
+  .login-card,
+  .success-card,
+  .camera-modal,
+  .bb-publish-warning-card
+) {
+  background-color: var(--bb-surface);
+  color: var(--bb-text);
+  border-color: var(--bb-border);
+}
+
+/* Publicación de productos */
+
+[data-theme="dark"] .phone .photo-main,
+[data-theme="dark"] .phone .photo-slot,
+[data-theme="dark"] .phone .map-placeholder,
+[data-theme="dark"] .phone .stepper {
+  background-color: var(--bb-selector);
+  color: var(--bb-accent);
+  border-color: var(--bb-border);
+}
+
+/* Textos secundarios */
+
+[data-theme="dark"] .phone .hint,
+[data-theme="dark"] .phone .field-label,
+[data-theme="dark"] .phone .section-heading span,
+[data-theme="dark"] .phone .success-card p {
+  color: var(--bb-muted);
+}
+
+/* Selección de texto */
+
+[data-theme="dark"] .phone ::selection {
+  background-color: #24834f;
+  color: #ffffff;
+}

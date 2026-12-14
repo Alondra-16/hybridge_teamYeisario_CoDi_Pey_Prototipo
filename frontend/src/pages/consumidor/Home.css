@@ -1,0 +1,20 @@
+/* Estilos exclusivos del inicio del comprador */
+
+.comprador-phone .buyer-home {
+  padding: 16px 20px 24px;
+  gap: 20px;
+  text-align: left;
+}
+
+.buyer-home .brand {
+  flex-shrink: 0;
+}
+
+.buyer-home .mode-switch {
+  flex-shrink: 0;
+}
+
+.buyer-home .business h2 {
+  text-align: left;
+  color: #18322B;
+}
