@@ -51,7 +51,7 @@ def notificar_backend_pago(payload: dict) -> None:
                 timeout=10,
             )
             resp.raise_for_status()
-            print(f"[BACKEND NOTIFY] Confirmado en backend ({resp.status_code}): {resp.json()}")
+            print(f"[BACKEND NOTIFY] Confirmado en backend ({resp.status_code})")
             return
         except requests.RequestException as err:
             print(f"[BACKEND NOTIFY] Intento {intento + 1} fallido: {err}")
@@ -77,7 +77,7 @@ def notificar_backend_fallo(pedido_id: int | str | None) -> None:
             timeout=10,
         )
         resp.raise_for_status()
-        print(f"[BACKEND FALLIDO] Stock liberado para pedido {pedido_id}: {resp.json()}")
+        print(f"[BACKEND FALLIDO] Notificacion enviada ({resp.status_code})")
     except requests.RequestException as err:
         print(f"[BACKEND FALLIDO ERROR] No se pudo avisar fallo del pedido {pedido_id}: {err}")
 
@@ -207,16 +207,24 @@ async def recibir_webhook_pey(
     if not raw_body.strip():
         raise HTTPException(status_code=400, detail="Cuerpo de petición vacío")
 
-    firma_header = x_pey_signature or webhook_signature
-    if WEBHOOK_SECRET and not firma_valida(raw_body, firma_header, WEBHOOK_SECRET):
-        raise HTTPException(status_code=401, detail="Firma de webhook inválida")
+    firma_header = (
+            x_pey_signature
+            or webhook_signature
+            or request.headers.get("x-signature")
+            or request.headers.get("signature")
+    )
+    if not WEBHOOK_SECRET:
+        raise HTTPException(status_code=503, detail="Webhook no configurado")
+    if not firma_header or not firma_valida(raw_body, firma_header, WEBHOOK_SECRET):
+        raise HTTPException(status_code=401, detail="Firma invalida o ausente")
+    # Bloqueo temporal: falta verificar monto, referencia y conciliacion con Pey.
+    raise HTTPException(status_code=503, detail="Procesamiento de pagos deshabilitado durante la integracion")
     # Devuelve 400 si el cuerpo no es JSON válido
     try:
         evento = json.loads(raw_body.decode("utf-8"))
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="JSON malformado")
 
-    print("Evento recibido:", evento)
 
     data = evento.get("data", evento)
     tipo_evento = evento.get("event") or evento.get("type")

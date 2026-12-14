@@ -35,8 +35,14 @@ async function solicitud(token, ruta = "", method = "GET", body) {
 
 export const listarEstablecimientos = (token) => solicitud(token, "/mios");
 
-export const crearEstablecimiento = (token, datos) =>
-  solicitud(token, "", "POST", datos);
+export function crearEstablecimiento(a, b) {
+  const [token, datos] = typeof a === 'string' ? [a, b] : [b, a];
+  return solicitud(token, '', 'POST', datos);
+}
 
 export const actualizarEstablecimiento = (token, id, datos) =>
   solicitud(token, `/${encodeURIComponent(id)}`, "PUT", datos);
+
+export const obtenerMisEstablecimientos = listarEstablecimientos;
+export const obtenerEstablecimiento = (id, token) => solicitud(token, `/${encodeURIComponent(id)}`);
+export const obtenerEstadisticasEstablecimiento = (id, token) => solicitud(token, `/${encodeURIComponent(id)}/estadisticas`);

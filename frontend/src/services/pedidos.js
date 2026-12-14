@@ -25,13 +25,29 @@ async function request(token, path = "", method = "GET", body) {
   return data;
 }
 
-export const crearPedido = (token, items) =>
-  request(token, "", "POST", { items });
+export function crearPedido(a, b) {
+  const [token, items] = typeof a === "string" ? [a, b] : [b, a];
+  return request(token, "", "POST", {
+    items: items.map((item) => ({
+      producto_id: item.producto_id ?? item.id,
+      cantidad: item.cantidad,
+    })),
+  });
+}
 
 export const misPedidos = (token) => request(token, "/mios");
 
-export const cancelarPedido = (token, id) =>
-  request(token, `/${id}/cancelar`, "POST");
+export function cancelarPedido(a, b) {
+  const [token, id] =
+    typeof a === "string" && typeof b !== "string"
+      ? [a, b]
+      : typeof a !== "string"
+        ? [b, a]
+        : /^\d+$/.test(a)
+          ? [b, a]
+          : [a, b];
+  return request(token, `/${encodeURIComponent(id)}/cancelar`, "POST");
+}
 
 export const pedidosRecibidos = (token, id) =>
   request(token, `/establecimiento/${id}`);
@@ -41,3 +57,11 @@ export const validarCodigo = (token, id, codigo) =>
     establecimiento_id: id,
     codigo,
   });
+
+export const obtenerMisPedidos = misPedidos;
+export const obtenerPedido = (id, token) =>
+  request(token, `/${encodeURIComponent(id)}`);
+export const obtenerPedidosEstablecimiento = (id, token) =>
+  pedidosRecibidos(token, id);
+export const validarCodigoRecoleccion = (id, codigo, token) =>
+  validarCodigo(token, id, codigo);

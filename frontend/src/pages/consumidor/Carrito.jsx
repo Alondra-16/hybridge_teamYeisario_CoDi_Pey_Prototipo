@@ -134,6 +134,7 @@ function Carrito() {
                     <div className="carrito-controles">
 
                       <button
+                        disabled={busy}
                         onClick={() => disminuirCantidad(item.id)}
                         aria-label="Disminuir cantidad"
                       >
@@ -144,7 +145,7 @@ function Carrito() {
 
                       <button
                         onClick={() => agregarProducto(item)}
-                        disabled={item.cantidad >= item.stock}
+                        disabled={busy || item.cantidad >= item.stock}
                         aria-label="Aumentar cantidad"
                       >
                         <Plus size={15} />
@@ -155,6 +156,7 @@ function Carrito() {
 
                   <button
                     className="carrito-eliminar"
+                    disabled={busy}
                     onClick={() => eliminarProducto(item.id)}
                     aria-label="Eliminar producto"
                   >
@@ -210,7 +212,7 @@ function Carrito() {
         {error && <p role="alert">{error}</p>}
         {comprador && <div className="carrito-resumen">
           <h3>Mis pedidos</h3>
-          <p>La reserva no es un pago. El servicio de pagos debe confirmar el cobro.</p>
+          <p>CoDi está temporalmente deshabilitado durante la integración. Puedes reservar o cancelar; no se realizará ningún cobro. El QR de recogida aparece únicamente en pedidos pagados.</p>
           {pedidos.map(p => <article key={p.id} className="carrito-resumen">
             <strong>Pedido #{p.id} · ${Number(p.total).toFixed(2)}</strong>
             <p>{({pendiente_pago:"Pendiente de pago", pagado:"Pagado", recogido:"Entregado", cancelado:"Cancelado", expirado:"Expirado"})[p.estado]}</p>

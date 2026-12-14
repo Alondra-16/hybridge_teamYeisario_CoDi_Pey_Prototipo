@@ -1,6 +1,9 @@
-import { useNavigate } from "react-router-dom";
-import ThemeSwitch from "../../components/compartido/ThemeSwitch";
-import Logo from "../../components/compartido/Logo";
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import ThemeSwitch from '../../components/compartido/ThemeSwitch'
+import Logo from '../../components/compartido/Logo'
+import { useAuth } from '../../context/AuthContext'
+import { obtenerMisPedidos } from '../../services/pedidos'
 
 import {
   ShoppingBasket,
@@ -9,16 +12,45 @@ import {
   ChevronRight,
   Menu,
   Settings,
-} from "lucide-react";
+  Ticket
+} from 'lucide-react'
 
-import "./Home.css";
+import './Home.css'
 
 function Home({ role, setRole }) {
-  const navigate = useNavigate();
+  const navigate = useNavigate()
+  const { sesionDe } = useAuth()
+  const token = sesionDe('comprador')?.token
+  const autenticado = Boolean(token)
+  const [pedidosListos, setPedidosListos] = useState([])
+
+  useEffect(() => {
+    if (!autenticado || !token) {
+      setPedidosListos([])
+      return
+    }
+
+    let activo = true
+    setPedidosListos([])
+    const cargar = () => obtenerMisPedidos(token)
+      .then((lista) => {
+        if (!activo || !Array.isArray(lista)) return
+        setPedidosListos(lista.filter((p) => p.estado === 'pagado'))
+      })
+      .catch(() => { if (activo) setPedidosListos([]) })
+    cargar()
+    const timer = setInterval(cargar, 10000)
+
+    return () => {
+      activo = false
+      clearInterval(timer)
+    }
+  }, [autenticado, token])
 
   return (
     <>
       <header className="header">
+
         <button className="icon-button" aria-label="Menú">
           <Menu size={20} />
         </button>
@@ -26,6 +58,7 @@ function Home({ role, setRole }) {
         <strong>Inicio</strong>
 
         <div className="bb-header-actions">
+
           <ThemeSwitch />
 
           <button
@@ -36,60 +69,131 @@ function Home({ role, setRole }) {
           >
             <Settings size={20} />
           </button>
+
         </div>
+
       </header>
 
       <main className="home-content buyer-home">
+
         <section className="brand">
+
           <Logo />
 
           <p>Buena comida. Nuevas oportunidades.</p>
+
         </section>
 
         <div className="mode-switch">
+
           <button
             type="button"
             className="selected"
-            aria-pressed={role === "comprador"}
+            aria-pressed={role === 'comprador'}
           >
             <ShoppingBag size={17} />
             Comprador
           </button>
 
-          <button type="button" onClick={() => setRole("vendedor")}>
+          <button
+            type="button"
+            onClick={() => setRole('vendedor')}
+          >
             <Store size={17} />
             Vendedor
           </button>
+
         </div>
 
-        <button className="add-card" onClick={() => navigate("/explorar")}>
+        {pedidosListos.length > 0 && (
+          <section className="business" style={{ marginBottom: '1rem' }}>
+            <h2>Listos para recoger</h2>
+
+            <div className="menu-list">
+              {pedidosListos.map((pedido) => (
+                <div
+                  key={pedido.id}
+                  className="menu-row"
+                  style={{
+                    justifyContent: 'space-between',
+                    border: '1px dashed #16a34a',
+                    background: 'rgba(22, 163, 74, 0.1)',
+                    cursor: 'default'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <span className="menu-icon">
+                      <Ticket size={18} color="#16a34a" />
+                    </span>
+                    <div style={{ textAlign: 'left' }}>
+                      <strong style={{ display: 'block', fontSize: '0.95rem' }}>
+                        Pedido #{pedido.id}
+                      </strong>
+                      <small style={{ opacity: 0.8 }}>
+                        {pedido.establecimiento || pedido.establecimiento_nombre || 'Muestra este código en tienda'}
+                      </small>
+                    </div>
+                  </div>
+
+                  <strong
+                    style={{
+                      fontSize: '1.2rem',
+                      letterSpacing: '0.15em',
+                      color: '#16a34a'
+                    }}
+                  >
+                    {pedido.codigo_recoleccion}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <button
+          className="add-card"
+          onClick={() => navigate('/explorar')}
+        >
           <span className="plus-circle">
             <ShoppingBasket size={22} />
           </span>
 
           <strong>Explorar productos</strong>
 
-          <small>Rescata alimentos a precios increíbles.</small>
+          <small>
+            Rescata alimentos a precios increíbles.
+          </small>
         </button>
 
         <section className="business">
+
           <h2>Tu experiencia</h2>
 
           <div className="menu-list">
-            <button className="menu-row" onClick={() => navigate("/carrito")}>
+
+            <button
+              className="menu-row"
+              onClick={() => navigate('/carrito')}
+            >
               <span className="menu-icon">
                 <ShoppingBag size={18} />
               </span>
 
               <span>Mi carrito</span>
 
-              <ChevronRight size={17} className="chevron" />
+              <ChevronRight
+                size={17}
+                className="chevron"
+              />
             </button>
+
           </div>
+
         </section>
+
       </main>
     </>
-  );
+  )
 }
 
-export default Home;
+export default Home

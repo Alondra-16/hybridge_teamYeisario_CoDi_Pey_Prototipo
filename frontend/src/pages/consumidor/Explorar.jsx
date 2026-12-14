@@ -16,6 +16,9 @@ const categorias = [
   { valor: 'bebidas', nombre: 'Bebidas' }
 ]
 
+const normalizar = (txt) => String(txt ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const equivalencias = { panaderia: 'panaderia', 'comida corrida': 'comida', cafeteria: 'bebidas', postres: 'postres', frescos: 'saludable' }
+
 function Explorar() {
   const navigate = useNavigate()
   const { agregarProducto, totalCantidad } = useCarrito()
@@ -42,12 +45,10 @@ function Explorar() {
   }, [])
 
   const productosFiltrados = productos.filter(producto => {
-    const coincideBusqueda = producto.nombre
-      .toLowerCase()
-      .includes(busqueda.toLowerCase())
+    const coincideBusqueda = normalizar(producto.nombre).includes(normalizar(busqueda))
 
     const coincideCategoria =
-      categoria === 'todos' || ({ 'Panadería':'panaderia', 'Comida corrida':'comida', 'Cafetería':'bebidas', 'Postres':'postres', 'Frescos':'saludable' }[producto.categoria] || producto.categoria) === categoria
+      categoria === 'todos' || (equivalencias[normalizar(producto.categoria)] || normalizar(producto.categoria)) === categoria
 
     return coincideBusqueda && coincideCategoria
   })
