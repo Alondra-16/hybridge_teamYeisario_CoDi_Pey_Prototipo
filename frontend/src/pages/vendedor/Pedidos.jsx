@@ -1,317 +1,99 @@
-import { useState, useEffect, useCallback } from "react";
-import {
-  ArrowLeft,
-  Clock,
-  Package,
-  User,
-  CheckCircle,
-  ClipboardList,
-  RefreshCw,
-  ScanLine,
-} from "lucide-react";
-
+import { useEffect, useState, useRef } from "react";
+import { ArrowLeft, ClipboardList, User, Package, CheckCircle, ScanLine } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
+import { listarEstablecimientos } from "../../services/establecimientos";
+import { pedidosRecibidos, validarCodigo } from "../../services/pedidos";
 import "./Pedidos.css";
 import EscanerQR from "./EscanerQR";
-import { useAuth } from "../../context/AuthContext";
-import {
-  obtenerPedidosEstablecimiento,
-  validarCodigoRecoleccion,
-} from "../../services/pedidos";
 
-const API_URL = "http://127.0.0.1:8001/api";
-
-function mapearEstado(estadoApi) {
-  switch (estadoApi) {
-    case "pagado":
-      return "Listo";
-    case "recogido":
-      return "Entregado";
-    case "cancelado":
-      return "Cancelado";
-    default:
-      return "Pendiente";
-  }
-}
+const estados = { pendiente_pago: "Pendiente", pagado: "Listo", recogido: "Entregado", cancelado: "Cancelado", expirado: "Expirado" };
 
 export default function Pedidos({ onBack }) {
   const { token } = useAuth();
-  const [filter, setFilter] = useState("Todos");
-  const [scannerOpen, setScannerOpen] = useState(false);
-  const [deliveredOrder, setDeliveredOrder] = useState(null);
-  const [establecimientoId, setEstablecimientoId] = useState(null);
+  const [local, setLocal] = useState(null);
   const [orders, setOrders] = useState([]);
-  const [cargando, setCargando] = useState(true);
+  const [filter, setFilter] = useState("Todos");
   const [error, setError] = useState("");
-
-  const cargarPedidosReales = useCallback(async () => {
-    if (!token) {
-      setCargando(false);
-      setError("Inicia sesión como comerciante para ver tus pedidos.");
-      return;
-    }
-
-    setCargando(true);
-    setError("");
-
-    try {
-      const respEst = await fetch(`${API_URL}/establecimientos/mios`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const dataEst = await respEst.json();
-      const listaEst = Array.isArray(dataEst)
-        ? dataEst
-        : dataEst.establecimientos || [];
-
-      if (listaEst.length === 0) {
-        setOrders([]);
-        setCargando(false);
-        return;
-      }
-
-      const estId = listaEst[0].id;
-      setEstablecimientoId(estId);
-
-      const dataPedidos = await obtenerPedidosEstablecimiento(estId, token);
-      const lista = Array.isArray(dataPedidos)
-        ? dataPedidos
-        : dataPedidos.pedidos || [];
-
-      const formateados = lista.map((p) => {
-        const items = p.items || [];
-        const resumenProductos =
-          items.length > 0
-            ? items.map((i) => `${i.nombre || "Producto"} (x${i.cantidad})`).join(", ")
-            : `Pedido #${p.id}`;
-        const totalUnidades = items.reduce(
-          (acc, i) => acc + Number(i.cantidad || 1),
-          0
-        );
-        const fecha = p.creado_en ? new Date(p.creado_en) : null;
-        const horaTexto =
-          fecha && !Number.isNaN(fecha.getTime())
-            ? fecha.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : "Hoy";
-
-        return {
-          id: String(p.id),
-          name: p.comprador_nombre || p.comprador || "Cliente BiteBack",
-          product: resumenProductos,
-          units: totalUnidades || 1,
-          total: Number(p.total || 0),
-          time: horaTexto,
-          status: mapearEstado(p.estado),
-          estadoApi: p.estado,
-        };
-      });
-
-      setOrders(formateados);
-    } catch (err) {
-      setError(err.message || "No se pudieron cargar los pedidos.");
-    } finally {
-      setCargando(false);
-    }
-  }, [token]);
+  const [loading, setLoading] = useState(true);
+  const [code, setCode] = useState("");
+  const [scanner, setScanner] = useState(false);
+  const [confirmar, setConfirmar] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [delivered, setDelivered] = useState(null);
+  const lock = useRef(false);
 
   useEffect(() => {
-    cargarPedidosReales();
-  }, [cargarPedidosReales]);
-
-  const verifyPickup = async (rawCode) => {
-    const limpio = rawCode
-      .replace(/^BITEBACK-RECOGIDA:/i, "")
-      .trim()
-      .toUpperCase();
-
-    if (!limpio) {
-      return "Introduce el código de recolección de 6 caracteres.";
+    let active = true;
+    let timer;
+    async function iniciar() {
+      try {
+        const locales = await listarEstablecimientos(token);
+        if (!active) return;
+        const est = locales[0];
+        setLocal(est || null);
+        if (!est) return;
+        async function cargar() {
+          try {
+            const rows = await pedidosRecibidos(token, est.id);
+            if (active) setOrders(rows);
+          } catch (e) { if (active) setError(e.message); }
+        }
+        await cargar();
+        if (active) timer = setInterval(cargar, 10000);
+      } catch (e) { if (active) setError(e.message); }
+      finally { if (active) setLoading(false); }
     }
+    iniciar();
+    return () => { active = false; clearInterval(timer); };
+  }, [token]);
 
-    if (!establecimientoId || !token) {
-      return "No se encontró el establecimiento activo.";
-    }
+  function preparar(codigo) {
+    if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(codigo)) return "Introduce el código válido de seis caracteres.";
+    setCode(codigo); setScanner(false); setConfirmar(true); setError("");
+    return null;
+  }
 
+  async function entregar() {
+    if (!local || lock.current) return;
+    const codigo = code.trim().toUpperCase();
+    if (!/^[A-Z2-9]{6}$/.test(codigo)) { setError("Introduce el código de seis caracteres del comprador."); return; }
+
+    lock.current = true; setBusy(true); setError("");
     try {
-      const resp = await validarCodigoRecoleccion(
-        establecimientoId,
-        limpio,
-        token
-      );
-      const pedidoId = String(resp.pedido_id || "");
-      const pedidoEntregado = orders.find((o) => o.id === pedidoId) || {
-        id: pedidoId || limpio,
-        name: "Cliente BiteBack",
-        product: "Pedido rescatado",
-        units: 1,
-        total: 0,
-      };
+      const result = await validarCodigo(token, local.id, codigo);
+      setConfirmar(false);
+      setDelivered(result.pedido_id);
+      setCode("");
+      setOrders(old => old.map(p => p.id === result.pedido_id ? {...p, estado:"recogido"} : p));
+    } catch (e) { setError(e.message); setConfirmar(false); }
+    finally { lock.current = false; setBusy(false); }
+  }
 
-      setScannerOpen(false);
-      setDeliveredOrder(pedidoEntregado);
-      await cargarPedidosReales();
-      return null;
-    } catch (err) {
-      return err.message || "Código inválido o pedido no pagado.";
-    }
-  };
-
-  const filteredOrders = orders.filter(
-    (order) => filter === "Todos" || order.status === filter
-  );
-
-  return (
-    <div className="pd-container">
-      <header className="pd-header">
-        <button type="button" onClick={onBack}>
-          <ArrowLeft size={22} />
-        </button>
-        <h2>Pedidos y recogidas</h2>
-        <button
-          type="button"
-          onClick={cargarPedidosReales}
-          aria-label="Actualizar pedidos"
-          style={{ marginLeft: "auto" }}
-        >
-          <RefreshCw size={19} />
-        </button>
-      </header>
-
-      <button
-        type="button"
-        className="pd-action bb-qr-trigger"
-        onClick={() => setScannerOpen(true)}
-      >
-        <ScanLine size={20} /> Validar código de recogida
-      </button>
-
-      <div className="pd-summary">
-        {["Pendiente", "Listo", "Entregado"].map((status) => (
-          <div className="pd-summary-card" key={status}>
-            <strong>
-              {orders.filter((order) => order.status === status).length}
-            </strong>
-            <span>{status}s</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="pd-filters">
-        {["Todos", "Pendiente", "Listo", "Entregado"].map((item) => (
-          <button
-            type="button"
-            key={item}
-            className={filter === item ? "pd-selected" : ""}
-            onClick={() => setFilter(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-
-      {cargando && <p style={{ textAlign: "center", padding: "1rem" }}>Cargando pedidos...</p>}
-
-      {error && (
-        <p style={{ color: "#dc2626", textAlign: "center", padding: "0.75rem" }}>
-          {error}
-        </p>
-      )}
-
-      {!cargando && !error && filteredOrders.length === 0 && (
-        <div className="pd-empty">
-          <ClipboardList size={45} />
-          <h3>No hay pedidos</h3>
-          <p>Aún no tienes pedidos en esta categoría.</p>
-        </div>
-      )}
-
-      {filteredOrders.map((order) => (
-        <article className="pd-card" key={order.id}>
-          <div className="pd-card-header">
-            <strong>Pedido #{order.id}</strong>
-
-            <span className={`pd-status ${order.status.toLowerCase()}`}>
-              {order.status === "Listo" ? "Pagado · Listo" : order.status}
-            </span>
-          </div>
-
-          <p>
-            <User size={17} />
-            {order.name}
-          </p>
-
-          <h3>{order.product}</h3>
-
-          <p>
-            <Package size={17} />
-            {order.units} {order.units === 1 ? "unidad" : "unidades"}
-          </p>
-
-          <p>
-            <Clock size={17} />
-            Hora: {order.time}
-          </p>
-
-          <div className="pd-total">
-            <span>Total del pedido</span>
-            <strong>${order.total.toFixed(2)}</strong>
-          </div>
-
-          {order.status === "Listo" && (
-            <button
-              className="pd-action"
-              onClick={() => setScannerOpen(order.id)}
-            >
-              Verificar código de recogida
-            </button>
-          )}
-
-          {order.status === "Entregado" && (
-            <div className="pd-completed">
-              <CheckCircle size={19} />
-              Entrega completada
-            </div>
-          )}
-        </article>
-      ))}
-
-      {scannerOpen && (
-        <EscanerQR
-          orders={orders}
-          onVerify={verifyPickup}
-          onClose={() => setScannerOpen(false)}
-        />
-      )}
-
-      {deliveredOrder && (
-        <div className="pd-modal-overlay">
-          <div className="pd-modal pd-success-modal">
-            <div className="pd-success-icon">
-              <CheckCircle size={48} />
-            </div>
-
-            <h3>¡Entrega exitosa!</h3>
-
-            <p>
-              El pedido #{deliveredOrder.id} se ha marcado como entregado
-              correctamente.
-            </p>
-
-            <div className="pd-eco-message">
-              <span>🌱</span>
-              <p>
-                ¡Gracias por contribuir a reducir el desperdicio de alimentos!
-              </p>
-            </div>
-
-            <button
-              type="button"
-              className="pd-action"
-              onClick={() => setDeliveredOrder(null)}
-            >
-              Continuar
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  return <div className="pd-container">
+    <header className="pd-header"><button type="button" onClick={onBack} aria-label="Volver"><ArrowLeft size={22}/></button><h2>Pedidos y recogidas</h2></header>
+    <p>{local?.nombre || "Mi establecimiento"}</p>
+    {loading && <p role="status">Consultando pedidos…</p>}
+    {!loading && !local && !error && <p>Configura primero tu establecimiento.</p>}
+    {error && <p role="alert">{error}</p>}
+    {local && <form className="pd-card" onSubmit={e => { e.preventDefault(); const msg = preparar(code.trim().toUpperCase()); if (msg) setError(msg); }}>
+      <h3><ScanLine size={20}/> Validar recogida</h3>
+      <button type="button" className="pd-action bb-qr-trigger" disabled={busy} onClick={() => setScanner(true)}>Escanear QR de recogida</button>
+      <label>Código del comprador <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} maxLength={6} required autoComplete="off" placeholder="ABC234"/></label>
+      <button className="pd-action" disabled={busy} type="submit">{busy ? "Validando…" : "Revisar entrega"}</button>
+    </form>}
+    <div className="pd-summary">{["Pendiente","Listo","Entregado"].map(s => <div className="pd-summary-card" key={s}><strong>{orders.filter(p => estados[p.estado] === s).length}</strong><span>{s}</span></div>)}</div>
+    <div className="pd-filters">{["Todos","Pendiente","Listo","Entregado","Cancelado","Expirado"].map(s => <button type="button" key={s} className={filter===s?"pd-selected":""} onClick={()=>setFilter(s)}>{s}</button>)}</div>
+    {!loading && !orders.some(p=>filter==="Todos" || estados[p.estado]===filter) && <div className="pd-empty"><ClipboardList size={45}/><h3>No hay pedidos</h3></div>}
+    {orders.filter(p=>filter==="Todos" || estados[p.estado]===filter).map(p=><article className="pd-card" key={p.id}>
+      <div className="pd-card-header"><strong>Pedido #{p.id}</strong><span className={`pd-status ${estados[p.estado]?.toLowerCase()}`}>{estados[p.estado]}</span></div>
+      <p><User size={17}/> {p.comprador_nombre || `Comprador #${p.comprador_id}`}</p>
+      {(Array.isArray(p.items)?p.items:[]).map((item,i)=><p key={i}><Package size={17}/> {item.nombre} · {item.cantidad} unidades</p>)}
+      <div className="pd-total"><span>Total</span><strong>${Number(p.total).toFixed(2)}</strong></div>
+      {p.estado==="pagado" && <p>Pagado. Solicita el código al entregar.</p>}
+      {p.estado==="recogido" && <div className="pd-completed"><CheckCircle size={19}/> Entrega completada</div>}
+    </article>)}
+    {scanner && <EscanerQR onVerify={preparar} onClose={() => setScanner(false)} />}
+    {confirmar && <div className="pd-modal-overlay"><div className="pd-modal" role="dialog" aria-modal="true" aria-labelledby="pd-confirm-real"><h3 id="pd-confirm-real">¿Confirmar entrega?</h3><p>Confirma que el comprador recibió su paquete. El servidor comprobará el código y el pago.</p><p>Código: <strong>{code}</strong></p><div className="pd-modal-actions"><button type="button" className="pd-confirm-btn" disabled={busy} onClick={entregar}>{busy ? "Validando…" : "Confirmar entrega"}</button><button type="button" className="pd-cancel-btn" disabled={busy} onClick={() => setConfirmar(false)}>Cancelar</button></div></div></div>}
+    {delivered!==null && <div className="pd-modal-overlay"><div className="pd-modal pd-success-modal" role="dialog" aria-modal="true"><CheckCircle size={48}/><h3>¡Entrega exitosa!</h3><p>Pedido #{delivered} entregado.</p><button className="pd-action" onClick={()=>setDelivered(null)}>Continuar</button></div></div>}
+  </div>;
 }

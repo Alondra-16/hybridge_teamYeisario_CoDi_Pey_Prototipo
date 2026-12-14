@@ -16,9 +16,6 @@ const categorias = [
   { valor: 'bebidas', nombre: 'Bebidas' }
 ]
 
-const normalizar = (txt) =>
-  (txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-
 function Explorar() {
   const navigate = useNavigate()
   const { agregarProducto, totalCantidad } = useCarrito()
@@ -50,8 +47,7 @@ function Explorar() {
       .includes(busqueda.toLowerCase())
 
     const coincideCategoria =
-      categoria === 'todos' ||
-      normalizar(producto.categoria).includes(normalizar(categoria))
+      categoria === 'todos' || ({ 'Panadería':'panaderia', 'Comida corrida':'comida', 'Cafetería':'bebidas', 'Postres':'postres', 'Frescos':'saludable' }[producto.categoria] || producto.categoria) === categoria
 
     return coincideBusqueda && coincideCategoria
   })

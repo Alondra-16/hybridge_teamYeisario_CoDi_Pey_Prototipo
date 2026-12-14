@@ -1,64 +1,43 @@
-const API_URL = 'http://127.0.0.1:8001/api'
+const BASE = "http://127.0.0.1:8001/api/pedidos";
 
-async function solicitud(ruta, token, opciones = {}) {
-  const respuesta = await fetch(`${API_URL}${ruta}`, {
-    ...opciones,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...opciones.headers,
-    },
-  })
-
-  const datos = await respuesta.json()
-
-  if (!respuesta.ok) {
-    throw new Error(
-      typeof datos.detail === 'string'
-        ? datos.detail
-        : 'No se pudo procesar el pedido'
-    )
+async function request(token, path = "", method = "GET", body) {
+  if (!token) {
+    throw new Error("Inicia sesión para continuar.");
   }
 
-  return datos
+  const res = await fetch(BASE + path, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+
+  const data = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    throw new Error(
+      typeof data?.detail === "string" ? data.detail : `Error ${res.status}`,
+    );
+  }
+
+  return data;
 }
 
-export function crearPedido(carrito, token) {
-  return solicitud('/pedidos', token, {
-    method: 'POST',
-    body: JSON.stringify({
-      items: carrito.map(item => ({
-        producto_id: item.id,
-        cantidad: item.cantidad,
-      })),
-    }),
-  })
-}
+export const crearPedido = (token, items) =>
+  request(token, "", "POST", { items });
 
-export function obtenerPedido(id, token) {
-  return solicitud(`/pedidos/${id}`, token)
-}
+export const misPedidos = (token) => request(token, "/mios");
 
-export function obtenerMisPedidos(token) {
-  return solicitud('/pedidos/mios', token)
-}
+export const cancelarPedido = (token, id) =>
+  request(token, `/${id}/cancelar`, "POST");
 
-export function cancelarPedido(id, token) {
-  return solicitud(`/pedidos/${id}/cancelar`, token, {
-    method: 'POST',
-  })
-}
+export const pedidosRecibidos = (token, id) =>
+  request(token, `/establecimiento/${id}`);
 
-export function obtenerPedidosEstablecimiento(establecimientoId, token) {
-  return solicitud(`/pedidos/establecimiento/${establecimientoId}`, token)
-}
-
-export function validarCodigoRecoleccion(establecimientoId, codigo, token) {
-  return solicitud('/pedidos/validar-codigo', token, {
-    method: 'POST',
-    body: JSON.stringify({
-      establecimiento_id: establecimientoId,
-      codigo,
-    }),
-  })
-}
+export const validarCodigo = (token, id, codigo) =>
+  request(token, "/validar-codigo", "POST", {
+    establecimiento_id: id,
+    codigo,
+  });

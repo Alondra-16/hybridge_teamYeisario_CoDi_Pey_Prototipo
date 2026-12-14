@@ -3,7 +3,9 @@ import { ArrowLeft, Store, MapPin, Clock, Phone, Bell, CheckCircle, Save, Camera
 import "./Ajustes.css";
 import MapaUbicacion from "./MapaUbicacion";
 
-const STORAGE_KEY = "biteback_business";
+import { crearEstablecimiento, actualizarEstablecimiento, listarEstablecimientos } from "../../services/establecimientos";
+
+const extraKey = (userId, id) => `biteback_business_extra:${userId}:${id}`;
 const DAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const initial = {
   photo: "", name: "", category: "Panadería", description: "", address: "", latitude: null, longitude: null,
@@ -11,12 +13,23 @@ const initial = {
   phone: "", email: "", orderAlerts: true, pickupAlerts: true,
 };
 
-export function loadBusiness() {
-  try {
-    return { ...initial, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") };
-  } catch {
-    return { ...initial };
+// El servidor es la fuente de verdad para los campos que admite PostgreSQL.
+export function loadBusiness(userId, row = null) {
+  let extra = {};
+  if (row && userId != null) {
+    try { extra = JSON.parse(localStorage.getItem(extraKey(userId, row.id)) || "{}"); } catch { /* sin datos locales */ }
   }
+  return {
+    ...initial, ...extra,
+    id: row?.id ?? null,
+    name: row?.nombre ?? "", address: row?.direccion ?? "", phone: row?.telefono ?? "",
+    latitude: row?.lat ?? null, longitude: row?.lng ?? null,
+  };
+}
+
+function saveExtras(userId, business) {
+  const { photo, category, description, days, from, until, email, orderAlerts, pickupAlerts } = business;
+  localStorage.setItem(extraKey(userId, business.id), JSON.stringify({ photo, category, description, days, from, until, email, orderAlerts, pickupAlerts }));
 }
 
 // Reduce el tamaño de la foto antes de guardarla en localStorage.
@@ -69,8 +82,11 @@ function CameraModal({ onClose, onCapture }) {
   </div></div>;
 }
 
-export default function Ajustes({ onBack }) {
-  const [saved, setSaved] = useState(loadBusiness);
+export default function Ajustes({ onBack, business, token, userId, onSaved }) {
+  const [saved, setSaved] = useState(() => business);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [localWarning, setLocalWarning] = useState("");
   const [draft, setDraft] = useState(() => ({ ...saved }));
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
@@ -107,29 +123,41 @@ export default function Ajustes({ onBack }) {
   const toggleDay = (day) => setDraft((old) => ({
     ...old, days: old.days.includes(day) ? old.days.filter((d) => d !== day) : [...old.days, day],
   }));
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (mapBusy || photoBusy || cameraOpen) return;
+    if (mapBusy || photoBusy || cameraOpen || savingRef.current) return;
     setError("");
-    if (!draft.name.trim() || !draft.address.trim()) {
-      setError("Escribe el nombre y la dirección del negocio."); return;
+    if (draft.name.trim().length < 2 || draft.name.trim().length > 100 || draft.address.trim().length < 3 || draft.address.trim().length > 200) {
+      setError("Escribe un nombre de 2 a 100 caracteres y una dirección de 3 a 200 caracteres."); return;
     }
     if (!draft.days.length || !draft.from || !draft.until || draft.from >= draft.until) {
       setError("Selecciona días de atención y un horario válido del mismo día."); return;
     }
+    savingRef.current = true;
+    setSaving(true);
+    setLocalWarning("");
     try {
-      const updated = { ...draft, name: draft.name.trim(), address: draft.address.trim() };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-      setSaved(updated); setDraft(updated); setSuccess(true);
-    } catch {
-      setError("No se pudieron guardar los ajustes. Intenta nuevamente.");
-    }
+      const datos = { nombre: draft.name.trim(), direccion: draft.address.trim(), telefono: draft.phone.trim() || null, lat: draft.latitude, lng: draft.longitude };
+      // Consultar antes de crear evita duplicados si se perdió la respuesta anterior.
+      const rows = saved.id == null ? await listarEstablecimientos(token) : [];
+      const id = saved.id ?? rows[0]?.id;
+      const row = id == null ? await crearEstablecimiento(token, datos) : await actualizarEstablecimiento(token, id, datos);
+      let updated = { ...draft, id: row.id, name: row.nombre, address: row.direccion, phone: row.telefono ?? "", latitude: row.lat ?? null, longitude: row.lng ?? null };
+      try { saveExtras(userId, updated); }
+      catch {
+        setLocalWarning("Los datos del negocio se guardaron en el servidor, pero no se pudieron conservar los campos adicionales en este dispositivo.");
+        updated = loadBusiness(userId, row);
+      }
+      setSaved(updated); setDraft(updated); onSaved(updated); setSuccess(true);
+    } catch (err) {
+      setError(err.message || "No se pudieron guardar los ajustes.");
+    } finally { savingRef.current = false; setSaving(false); }
   };
 
   return (
     <div className="aj-container">
       <header className="aj-header">
-        <button type="button" onClick={onBack} aria-label="Volver"><ArrowLeft size={22} /></button>
+        <button type="button" disabled={saving} onClick={onBack} aria-label="Volver"><ArrowLeft size={22} /></button>
         <h2>Ajustes del negocio</h2>
       </header>
       <div className="aj-profile">
@@ -138,15 +166,16 @@ export default function Ajustes({ onBack }) {
         <p>Configura tu negocio en Bite Back</p>
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={choosePhoto} />
         <div className="aj-photo-actions">
-          <button type="button" disabled={photoBusy} onClick={() => { setPhotoError(""); setCameraOpen(true); }}><Camera size={17} /> Tomar fotografía</button>
-          <button type="button" disabled={photoBusy} onClick={() => photoInput.current?.click()}><ImagePlus size={17} /> Elegir de galería</button>
-          {draft.photo && <button type="button" className="aj-photo-delete" disabled={photoBusy} onClick={() => { update("photo", ""); setPhotoError(""); }}><Trash2 size={17} /> Eliminar fotografía</button>}
+          <button type="button" disabled={photoBusy || saving} onClick={() => { setPhotoError(""); setCameraOpen(true); }}><Camera size={17} /> Tomar fotografía</button>
+          <button type="button" disabled={photoBusy || saving} onClick={() => photoInput.current?.click()}><ImagePlus size={17} /> Elegir de galería</button>
+          {draft.photo && <button type="button" className="aj-photo-delete" disabled={photoBusy || saving} onClick={() => { update("photo", ""); setPhotoError(""); }}><Trash2 size={17} /> Eliminar fotografía</button>}
         </div>
         {photoBusy && <p role="status">Preparando imagen…</p>}
         {photoError && <p className="aj-error" role="alert">{photoError}</p>}
-        <p className="aj-hint">Guarda los cambios para conservar la fotografía.</p>
+        <p className="aj-hint">La fotografía, categoría, descripción, horarios, correo y preferencias se guardan solamente en este dispositivo, por establecimiento.</p>
       </div>
-      <form onSubmit={submit} className="aj-form">
+      <form onSubmit={submit} className="aj-form" aria-busy={saving}>
+        <fieldset disabled={saving} style={{ display: "contents" }}>
         <section className="aj-card">
           <h3><Store size={19} /> Información del negocio</h3>
           <label>Nombre del negocio<input required value={draft.name} onChange={(e) => update("name", e.target.value)} placeholder="Ej. Panadería La Espiga" /></label>
@@ -179,11 +208,12 @@ export default function Ajustes({ onBack }) {
           <p className="aj-hint">Preferencias guardadas; el envío de avisos aún no está conectado.</p>
         </section>
         {error && <p className="aj-error" role="alert">{error}</p>}
-        <button type="submit" disabled={mapBusy || photoBusy || cameraOpen} className="aj-save"><Save size={19} /> Guardar cambios</button>
-        <button type="button" className="aj-cancel" onClick={() => { photoRequest.current++; setPhotoBusy(false); setPhotoError(""); setDraft({ ...saved }); setError(""); setMapBusy(false); setResetVersion(v => v + 1); }}>Descartar cambios</button>
+        <button type="submit" disabled={mapBusy || photoBusy || cameraOpen || saving} className="aj-save"><Save size={19} /> {saving ? "Guardando…" : "Guardar cambios"}</button>
+        <button type="button" className="aj-cancel" disabled={saving} onClick={() => { photoRequest.current++; setPhotoBusy(false); setPhotoError(""); setDraft({ ...saved }); setError(""); setMapBusy(false); setResetVersion(v => v + 1); }}>Descartar cambios</button>
+        </fieldset>
       </form>
       {cameraOpen && <CameraModal onClose={() => setCameraOpen(false)} onCapture={photo => { update("photo", photo); setCameraOpen(false); }} />}
-      {success && <div className="aj-overlay"><div className="aj-modal" role="dialog" aria-modal="true" aria-labelledby="aj-title"><div className="aj-avatar"><CheckCircle size={36} /></div><h3 id="aj-title">¡Ajustes guardados!</h3><p>La información de tu negocio se actualizó en este dispositivo.</p><button type="button" className="aj-save" onClick={() => setSuccess(false)}>Continuar</button></div></div>}
+      {success && <div className="aj-overlay"><div className="aj-modal" role="dialog" aria-modal="true" aria-labelledby="aj-title"><div className="aj-avatar"><CheckCircle size={36} /></div><h3 id="aj-title">¡Ajustes guardados!</h3><p>{localWarning || "La información principal de tu negocio se guardó en PostgreSQL. Los campos adicionales se conservan en este dispositivo."}</p><button type="button" className="aj-save" onClick={() => setSuccess(false)}>Continuar</button></div></div>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -20,7 +21,7 @@ RESERVAR_SQL = """
 
 PEDIDO_SQL = """
     SELECT pe.id, pe.estado, pe.total, pe.codigo_recoleccion, pe.expira_en,
-           pe.creado_en, pe.pagado_en, pe.recogido_en, pe.comprador_id,
+           pe.creado_en, pe.pagado_en, pe.recogido_en, pe.comprador_id, u.nombre AS comprador_nombre,
            e.id AS establecimiento_id, e.nombre AS establecimiento, e.usuario_id AS dueno_id,
            COALESCE(json_agg(json_build_object(
                'producto_id', i.producto_id,
@@ -31,10 +32,11 @@ PEDIDO_SQL = """
            )) FILTER (WHERE i.id IS NOT NULL), '[]'::json) AS items
     FROM pedidos pe
     JOIN establecimientos e ON e.id = pe.establecimiento_id
+    JOIN usuarios u ON u.id = pe.comprador_id
     LEFT JOIN pedido_items i ON i.pedido_id = pe.id
     LEFT JOIN productos pr ON pr.id = i.producto_id
     WHERE {where}
-    GROUP BY pe.id, e.id
+    GROUP BY pe.id, e.id, u.id
     ORDER BY pe.id DESC
     {limite}
 """
@@ -43,7 +45,9 @@ PEDIDO_SQL = """
 def _limpiar(fila, uid: int) -> dict:
     # el comerciante no debe ver el codigo, solo el comprador
     d = dict(fila)
-    if d["comprador_id"] != uid:
+    if isinstance(d["items"], str):
+        d["items"] = json.loads(d["items"])
+    if d["comprador_id"] != uid or d["estado"] not in ("pagado", "recogido"):
         d.pop("codigo_recoleccion", None)
     d.pop("dueno_id", None)
     return d

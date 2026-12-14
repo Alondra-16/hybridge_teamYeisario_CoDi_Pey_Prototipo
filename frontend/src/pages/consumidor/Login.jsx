@@ -1,24 +1,33 @@
 import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Leaf, Mail, Lock, User, ArrowLeft, Store, ShoppingBag } from 'lucide-react'
+import { Leaf, Mail, Lock, User, ArrowLeft, Eye, EyeOff, AlertTriangle, LoaderCircle } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import './Login.css'
 
-function Login() {
+function Login({ setRole }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, registro } = useAuth()
+  const { login, registro, rolActivo } = useAuth()
+  const esVendedor = (location.state?.rol || rolActivo) === 'comerciante'
+  const accesoCompra = location.state?.rol === 'comprador'
+  const rolRequerido = esVendedor ? 'comerciante' : 'comprador'
+
+  function volver() {
+    setRole('comprador')
+    navigate(location.state?.desde === '/carrito' ? '/carrito' : '/', { replace: true })
+  }
 
   const [esRegistro, setEsRegistro] = useState(false)
-  const [rolRegistro, setRolRegistro] = useState('comprador')
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [mostrarPassword, setMostrarPassword] = useState(false)
   const [error, setError] = useState('')
   const [cargando, setCargando] = useState(false)
 
   async function manejarEnvio(e) {
     e.preventDefault()
+    if (cargando) return
     setError('')
     setCargando(true)
 
@@ -30,30 +39,34 @@ function Login() {
           nombre,
           email,
           password,
-          rolRegistro
+          esVendedor ? 'comerciante' : 'comprador'
         )
       } else {
-        usuario = await login(email, password)
+        usuario = await login(email, password, rolRequerido)
       }
 
-      if (usuario.rol !== 'comprador') {
-        navigate('/')
+      if (usuario.rol === 'comerciante') {
+        setRole('vendedor')
+        navigate('/', { replace: true })
         return
       }
 
+      setRole('comprador')
       navigate(
         location.state?.desde || '/explorar',
         { replace: true }
       )
 
     } catch (error) {
-      setError(error.message)
+      setError(error.message === 'Failed to fetch' ? 'No se pudo conectar con el servidor. Inténtalo nuevamente.' : error.message)
     } finally {
       setCargando(false)
     }
   }
 
   function cambiarModo() {
+    if (cargando) return
+    setMostrarPassword(false)
     setEsRegistro(!esRegistro)
     setError('')
   }
@@ -62,8 +75,10 @@ function Login() {
     <section className="login-content">
 
       <button
+        type="button"
         className="login-regresar"
-        onClick={() => navigate('/')}
+        onClick={volver}
+        disabled={cargando}
       >
         <ArrowLeft size={20} />
         Volver
@@ -81,81 +96,34 @@ function Login() {
       <div className="login-card">
 
         <h2>
-          {esRegistro ? 'Crea tu cuenta' : '¡Bienvenido de nuevo!'}
+          {esVendedor ? (esRegistro ? 'Registra tu cuenta de vendedor' : 'Acceso para vendedores') : (esRegistro ? 'Crea tu cuenta' : '¡Bienvenido de nuevo!')}
         </h2>
 
         <p className="login-subtitulo">
-          {esRegistro
-            ? 'Elige tu tipo de cuenta para comenzar.'
-            : 'Inicia sesión para continuar.'}
+          {esVendedor
+            ? 'Administra tu negocio y publica tus ofertas.'
+            : accesoCompra ? 'Accede con tu cuenta de comprador para reservar. Conservaremos tu carrito.' : esRegistro ? 'Comienza a rescatar alimentos.' : 'Inicia sesión para continuar.'}
         </p>
 
         <form onSubmit={manejarEnvio}>
 
           {esRegistro && (
-            <>
-              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}>
-                <button
-                  type="button"
-                  onClick={() => setRolRegistro('comprador')}
-                  style={{
-                    flex: 1,
-                    padding: '0.6rem',
-                    borderRadius: '10px',
-                    border: rolRegistro === 'comprador' ? '2px solid #22c55e' : '1px solid #444',
-                    background: rolRegistro === 'comprador' ? 'rgba(34, 197, 94, 0.15)' : 'transparent',
-                    color: 'inherit',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.4rem',
-                    cursor: 'pointer',
-                    fontWeight: 600
-                  }}
-                >
-                  <ShoppingBag size={16} />
-                  Comprador
-                </button>
+            <label className="login-campo">
+              Nombre
 
-                <button
-                  type="button"
-                  onClick={() => setRolRegistro('comerciante')}
-                  style={{
-                    flex: 1,
-                    padding: '0.6rem',
-                    borderRadius: '10px',
-                    border: rolRegistro === 'comerciante' ? '2px solid #22c55e' : '1px solid #444',
-                    background: rolRegistro === 'comerciante' ? 'rgba(34, 197, 94, 0.15)' : 'transparent',
-                    color: 'inherit',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.4rem',
-                    cursor: 'pointer',
-                    fontWeight: 600
-                  }}
-                >
-                  <Store size={16} />
-                  Comerciante
-                </button>
+              <div className="login-input">
+                <User size={18} />
+                <input
+                  autoComplete="name"
+                  value={nombre}
+                  onChange={e => setNombre(e.target.value)}
+                  placeholder="Tu nombre"
+                  minLength={2}
+                  maxLength={80}
+                  required
+                />
               </div>
-
-              <label className="login-campo">
-                Nombre
-
-                <div className="login-input">
-                  <User size={18} />
-                  <input
-                    value={nombre}
-                    onChange={e => setNombre(e.target.value)}
-                    placeholder="Tu nombre"
-                    minLength={2}
-                    maxLength={80}
-                    required
-                  />
-                </div>
-              </label>
-            </>
+            </label>
           )}
 
           <label className="login-campo">
@@ -165,6 +133,7 @@ function Login() {
               <Mail size={18} />
               <input
                 type="email"
+                autoComplete="email"
                 placeholder="correo@ejemplo.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -179,7 +148,8 @@ function Login() {
             <div className="login-input">
               <Lock size={18} />
               <input
-                type="password"
+                type={mostrarPassword ? "text" : "password"}
+                autoComplete={esRegistro ? "new-password" : "current-password"}
                 placeholder="Tu contraseña"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -187,11 +157,17 @@ function Login() {
                 maxLength={72}
                 required
               />
+              <button type="button" className="login-eye"
+                aria-label={mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                aria-pressed={mostrarPassword}
+                onClick={() => setMostrarPassword(v => !v)}>
+                {mostrarPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+              </button>
             </div>
           </label>
 
           {error && (
-            <p className="login-error">{error}</p>
+            <div className="login-error" role="alert"><AlertTriangle size={20} /><span>{error}</span></div>
           )}
 
           <button
@@ -199,6 +175,7 @@ function Login() {
             disabled={cargando}
             type="submit"
           >
+            {cargando && <LoaderCircle className="login-spinner" size={19} aria-hidden="true" />}
             {cargando
               ? 'Cargando...'
               : esRegistro
@@ -215,8 +192,8 @@ function Login() {
               : '¿Todavía no tienes cuenta?'}
           </span>
 
-          <button type="button" onClick={cambiarModo}>
-            {esRegistro ? 'Inicia sesión' : 'Regístrate'}
+          <button type="button" disabled={cargando} onClick={cambiarModo}>
+            {esRegistro ? 'Inicia sesión' : esVendedor ? 'Regístrate como vendedor' : 'Regístrate'}
           </button>
         </div>
 

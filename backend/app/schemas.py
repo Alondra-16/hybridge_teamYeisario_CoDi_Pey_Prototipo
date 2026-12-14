@@ -25,6 +25,29 @@ class LoginIn(BaseModel):
     password: str
 
 
+class PerfilUpdate(BaseModel):
+    nombre: str = Field(min_length=2, max_length=80)
+    email: str = Field(pattern=EMAIL_RE, max_length=254)
+    password_actual: Optional[str] = Field(default=None, max_length=72)
+
+    @field_validator("nombre", "email", mode="before")
+    @classmethod
+    def limpiar(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+class PasswordUpdate(BaseModel):
+    password_actual: str = Field(min_length=1, max_length=72)
+    password_nueva: str = Field(min_length=8, max_length=72)
+
+    @field_validator("password_nueva")
+    @classmethod
+    def validar_bytes(cls, v):
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("La contraseña nueva no puede superar 72 bytes")
+        return v
+
+
 class EstablecimientoIn(BaseModel):
     nombre: str = Field(min_length=2, max_length=100)
     direccion: str = Field(min_length=3, max_length=200)

@@ -1,3 +1,7 @@
+import { crearProducto, categoriasAPI, fechaLocal, horario, descuentoActual, fotoComprimida } from "../../services/productosVendedor";
+import { useAuth } from "../../context/AuthContext";
+import { listarEstablecimientos } from "../../services/establecimientos";
+import { useNavigate } from "react-router-dom";
 import MapaUbicacion, { validPoint } from "./MapaUbicacion";
 import Ajustes, { loadBusiness } from "./Ajustes";
 import Pedidos from "./Pedidos";
@@ -6,12 +10,6 @@ import MisProductos from "./MisProductos";
 import "./HomeVendedor.css";
 import ThemeSwitch from "../../components/compartido/ThemeSwitch";
 import Logo from "../../components/compartido/Logo";
-import { useAuth } from "../../context/AuthContext";
-import {
-  obtenerMisEstablecimientos,
-  crearEstablecimiento,
-} from "../../services/establecimientos";
-import { crearProducto } from "../../services/productos";
 import {
   ArrowLeft,
   Menu,
@@ -35,7 +33,7 @@ function StatusBar() {
   return (
     <div className="status">
       <span>9:41</span>
-      <span className="status-icons">●●● ◖ ▰</span>
+      <span className="status-icons">●●●　◖　▰</span>
     </div>
   );
 }
@@ -63,6 +61,7 @@ function Header({ title, onBack, right }) {
 }
 
 function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
+  const navigate = useNavigate();
   const [notice, setNotice] = useState("");
   const items = [
     { icon: Package, label: "Mis productos" },
@@ -72,26 +71,26 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
   return (
     <>
       <Header
-        title="Inicio"
-        right={
-          <div className="bb-header-actions">
-            <ThemeSwitch />
-            <button
-              type="button"
-              className="icon-button"
-              onClick={onSettings}
-              aria-label="Información de tienda"
-            >
-              <Settings size={20} />
-            </button>
-          </div>
-        }
-      />
+  title="Inicio"
+  right={
+    <div className="bb-header-actions">
+      <ThemeSwitch />
+      <button
+        type="button"
+        className="icon-button"
+        onClick={() => navigate("/ajustes", { state: { from: "/" } })}
+        aria-label="Ajustes generales"
+      >
+        <Settings size={20} />
+      </button>
+    </div>
+  }
+/>
       <main className="home-content">
         <section className="brand">
-          <Logo />
-          <p>Buena comida. Nuevas oportunidades.</p>
-        </section>
+  <Logo />
+  <p>Buena comida. Nuevas oportunidades.</p>
+</section>
         <div className="mode-switch">
           <button type="button" onClick={onBuyer}>
             <ShoppingBag size={17} />
@@ -143,27 +142,18 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
   );
 }
 
-function construirCaducaEn(horaHasta) {
-  const [hh, mm] = (horaHasta || "23:00").split(":").map(Number);
-  const fecha = new Date();
-  fecha.setHours(hh || 23, mm || 0, 0, 0);
-  if (fecha <= new Date()) {
-    fecha.setDate(fecha.getDate() + 1);
-  }
-  return fecha.toISOString();
-}
-
-function Publish({ onBack, onSettings, business, hidden, token, establecimientoId, onEstablecimientoCreado }) {
+function Publish({ onBack, onSettings, business, hidden, token }) {
   const [name, setName] = useState("Caja sorpresa de panadería");
   const [category, setCategory] = useState("Panadería");
   const [original, setOriginal] = useState("150");
-  const [price, setPrice] = useState("60");
+  const [fecha, setFecha] = useState(fechaLocal);
+  const [savingOffer, setSavingOffer] = useState(false);
+  const guard = useRef(false);
   const [units, setUnits] = useState(5);
   const [from, setFrom] = useState("19:30");
   const [until, setUntil] = useState("21:00");
   const [photos, setPhotos] = useState([]);
   const [published, setPublished] = useState(false);
-  const [guardando, setGuardando] = useState(false);
   const [warning, setWarning] = useState(null);
   const showWarning = (title, message, Icon = AlertTriangle) =>
     setWarning({ title, message, Icon });
@@ -171,7 +161,6 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [cameraOpen, setCameraOpen] = useState(false);
-
   useEffect(() => {
     if (cameraOpen && videoRef.current) {
       videoRef.current.srcObject = streamRef.current;
@@ -183,16 +172,9 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
-
-  const discount =
-    original && Number(original) > 0
-      ? Math.max(
-          0,
-          Math.round((1 - Number(price || 0) / Number(original)) * 100),
-        )
-      : 0;
-  const saving = Math.max(0, Number(original || 0) - Number(price || 0));
-
+  const discount = descuentoActual(`${fecha}T${until}:00`);
+  const price = Number((Number(original || 0) * (100-discount)/100).toFixed(2));
+  const saving = Math.max(0, Number(original || 0) - price);
   const openCamera = async () => {
     if (photos.length >= 3) {
       showWarning(
@@ -225,19 +207,18 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
     streamRef.current = null;
     setCameraOpen(false);
   };
-
   const takePhoto = () => {
     const video = videoRef.current;
 
     if (!video || !video.videoWidth || photos.length >= 3) return;
 
     const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
 
     const context = canvas.getContext("2d");
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    context.drawImage(video, 0, 0);
 
     canvas.toBlob(
       (blob) => {
@@ -249,16 +230,16 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
 
         setPhotos((old) => {
           if (old.length >= 3) return old;
+
           return [...old, { file, url: URL.createObjectURL(file) }];
         });
 
         closeCamera();
       },
       "image/jpeg",
-      0.75,
+      0.9,
     );
   };
-
   const addPhotos = (e) => {
     const files = [...(e.target.files || [])];
     e.target.value = "";
@@ -271,29 +252,20 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
       );
       return;
     }
+    const selected = files;
     setPhotos((old) => [
       ...old,
-      ...files.map((file) => ({ file, url: URL.createObjectURL(file) })),
+      ...selected.map((file) => ({ file, url: URL.createObjectURL(file) })),
     ]);
   };
-
   const removePhoto = (index) =>
     setPhotos((old) => old.filter((_, i) => i !== index));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (guardando) return;
+    if (guard.current) return;
 
-    if (!token) {
-      showWarning(
-        "Inicia sesión como comerciante",
-        "Necesitas iniciar sesión con una cuenta de comercio para publicar ofertas.",
-        Store,
-      );
-      return;
-    }
-
-    if (!business.name?.trim() || !business.address?.trim()) {
+    if (!business.id || !business.name?.trim() || !business.address?.trim()) {
       showWarning(
         "Completa la información de tu negocio",
         "Configura el nombre y la dirección en Ajustes antes de publicar.",
@@ -343,61 +315,16 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
       return;
     }
 
-    setGuardando(true);
+    guard.current = true; setSavingOffer(true);
     try {
-      let idNegocio = establecimientoId;
-
-      if (!idNegocio) {
-        const existentes = await obtenerMisEstablecimientos(token);
-        if (Array.isArray(existentes) && existentes.length > 0) {
-          idNegocio = existentes[0].id;
-        } else {
-          const creado = await crearEstablecimiento(
-            {
-              nombre: business.name.trim(),
-              direccion: business.address.trim(),
-              telefono: business.phone || null,
-              lat: business.latitude ?? null,
-              lng: business.longitude ?? null,
-            },
-            token,
-          );
-          idNegocio = creado.id;
-        }
-        onEstablecimientoCreado?.(idNegocio);
-      }
-
-      const primeraImagen = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(photos[0].file);
-      });
-
-      await crearProducto(
-        {
-          establecimiento_id: idNegocio,
-          nombre: name.trim(),
-          descripcion: `Horario de recogida: ${from} - ${until}`,
-          categoria: category,
-          imagen_url: primeraImagen,
-          precio_original: Number(original),
-          stock: Number(units),
-          caduca_en: construirCaducaEn(until),
-        },
-        token,
-      );
-
+      const tiempos = horario(fecha, from, until);
+      const images = await Promise.all(photos.map(({file}) => fotoComprimida(file)));
+      await crearProducto(token, {establecimiento_id:business.id, nombre:name.trim(), categoria:categoriasAPI[category] || category, precio_original:Number(original), stock:Number(units), fotos:images, ...tiempos});
       setPublished(true);
     } catch (error) {
-      console.error(error);
-      showWarning(
-        "No se pudo guardar la oferta",
-        error.message || "Verifica tu conexión con el servidor e inténtalo nuevamente.",
-      );
-    } finally {
-      setGuardando(false);
-    }
+      showWarning("No se pudo guardar la oferta", error.message);
+    } finally { guard.current = false; setSavingOffer(false); }
+
   };
 
   return (
@@ -579,14 +506,14 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
               />
             </label>
             <label className="field-label">
-              Precio con descuento
+              Precio actual estimado (automático)
               <input
                 className="discount-input"
                 type="number"
                 min="0"
                 step="0.01"
                 value={price}
-                onChange={(e) => setPrice(e.target.value)}
+                readOnly
               />
             </label>
           </div>
@@ -647,6 +574,7 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
 
         <section className="form-section schedule-section">
           <h2>¿A qué hora se puede recoger?</h2>
+          <label className="field-label">Fecha de recogida<input type="date" min={fechaLocal()} value={fecha} onChange={e=>setFecha(e.target.value)} /></label>
           <div className="chips schedule-chips">
             {["Hoy por la tarde", "Al cerrar", "Mañana"].map((x, i) => (
               <button
@@ -654,6 +582,9 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
                 className="chip"
                 key={x}
                 onClick={() => {
+                  const dia = new Date();
+                  if (i === 2) dia.setDate(dia.getDate()+1);
+                  setFecha(fechaLocal(dia));
                   if (i === 0) {
                     setFrom("19:30");
                     setUntil("21:00");
@@ -689,14 +620,14 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
             </label>
           </div>
           <p className="hint">
-            <Clock3 size={14} /> Hoy · {from} a {until}. Publica solo lo que
+            <Clock3 size={14} /> {fecha} · {from} a {until}. Publica solo lo que
             podrás entregar en este horario.
           </p>
         </section>
       </form>
       <div className="bottom-bar">
-        <button className="publish-button" type="submit" onClick={submit} disabled={guardando}>
-          {guardando ? "Publicando..." : "Publicar oferta"} <ChevronRight size={20} />
+        <button className="publish-button" type="submit" onClick={submit} disabled={savingOffer}>
+          {savingOffer ? "Publicando…" : "Publicar oferta"} <ChevronRight size={20} />
         </button>
       </div>
       {warning && !hidden && (
@@ -752,22 +683,27 @@ function Publish({ onBack, onSettings, business, hidden, token, establecimientoI
 }
 
 export default function HomeVendedor({ setRole }) {
-  const { token } = useAuth();
-  const [screen, setScreen] = useState("home");
-  const [business, setBusiness] = useState(loadBusiness);
-  const [settingsFrom, setSettingsFrom] = useState("home");
-  const [establecimientoId, setEstablecimientoId] = useState(null);
+  const { usuario, token } = useAuth();
+  if (!token || usuario?.rol !== "comerciante") return <div className="app-shell"><div className="phone"><StatusBar /><main className="home-content"><p>Inicia sesión como vendedor.</p><button className="publish-button" onClick={() => setRole("comprador")}>Volver</button></main></div></div>;
+  return <PanelVendedor key={usuario.id} setRole={setRole} userId={usuario.id} token={token} />;
+}
 
+function PanelVendedor({ setRole, userId, token }) {
+  const [screen, setScreen] = useState("home");
+  const [business, setBusiness] = useState(() => loadBusiness(userId));
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!token) return;
-    obtenerMisEstablecimientos(token)
-      .then((lista) => {
-        if (Array.isArray(lista) && lista.length > 0) {
-          setEstablecimientoId(lista[0].id);
-        }
-      })
-      .catch((err) => console.error("Error cargando establecimiento:", err));
-  }, [token]);
+    let active = true;
+    setLoading(true); setLoadError("");
+    listarEstablecimientos(token).then(rows => {
+      if (active) setBusiness(loadBusiness(userId, rows[0] ?? null));
+    }).catch(err => { if (active) setLoadError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [token, userId, attempt]);
+  const [settingsFrom, setSettingsFrom] = useState("home");
 
   const openSettings = (from) => {
     setSettingsFrom(from);
@@ -775,9 +711,15 @@ export default function HomeVendedor({ setRole }) {
   };
 
   const closeSettings = () => {
-    setBusiness(loadBusiness());
     setScreen(settingsFrom);
   };
+
+  if (loading || loadError) return <div className="app-shell"><div className="phone"><StatusBar /><main className="home-content">
+    <h2>Mi establecimiento</h2>
+    <p role={loadError ? "alert" : "status"}>{loadError || "Consultando tu negocio…"}</p>
+    {loadError && <button className="publish-button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button>}
+    <button className="icon-button" aria-label="Volver a comprador" onClick={() => setRole("comprador")}><ArrowLeft size={20} /></button>
+  </main></div></div>;
 
   return (
     <div className="app-shell">
@@ -800,27 +742,21 @@ export default function HomeVendedor({ setRole }) {
             onBack={() => setScreen("home")}
             onSettings={() => openSettings("publish")}
             business={business}
-            hidden={screen !== "publish"}
             token={token}
-            establecimientoId={establecimientoId}
-            onEstablecimientoCreado={setEstablecimientoId}
+            hidden={screen !== "publish"}
           />
         )}
 
         {screen === "products" && (
           <MisProductos
+            token={token}
+            business={business}
             onBack={() => setScreen("home")}
             onPublish={() => setScreen("publish")}
-            establecimientoId={establecimientoId}
           />
         )}
-        {screen === "orders" && (
-          <Pedidos
-            onBack={() => setScreen("home")}
-            establecimientoId={establecimientoId}
-          />
-        )}
-        {screen === "settings" && <Ajustes onBack={closeSettings} />}
+        {screen === "orders" && <Pedidos onBack={() => setScreen("home")} />}
+        {screen === "settings" && <Ajustes onBack={closeSettings} business={business} token={token} userId={userId} onSaved={setBusiness} />}
         <div className="home-indicator" />
       </div>
     </div>
