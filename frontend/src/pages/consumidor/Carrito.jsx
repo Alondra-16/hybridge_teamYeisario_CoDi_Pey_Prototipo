@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext'
 import { crearPedido } from '../../services/pedidos'
 import { generarCobroCodiQR, consultarEstadoPedido } from '../../services/pagos'
 import './Carrito.css'
+import { QRCodeSVG } from 'qrcode.react'
 
 function Carrito() {
   const navigate = useNavigate()
@@ -75,12 +76,17 @@ function Carrito() {
 
     if (carrito.length === 0 || procesando) return
 
-    setProcesando(true)
-    try {
-      const pedidoCreado = await crearPedido(carrito, token)
-      const pedidoId = pedidoCreado.pedido_id
-      const montoTotal = Number(pedidoCreado.total ?? totalPrecio)
-      const tienda = carrito[0]?.establecimiento || 'BiteBack'
+     setProcesando(true)
+        try {
+          const items = carrito.map(item => ({
+            producto_id: item.producto_id ?? item.id,
+            cantidad: item.cantidad,
+          }))
+          const pedidoCreado = await crearPedido(token, items)
+          const pedidoId = pedidoCreado.pedido_id
+          const montoTotal = Number(pedidoCreado.total ?? totalPrecio)
+          const tienda = carrito[0]?.establecimiento || 'BiteBack'
+
 
       const qrData = await generarCobroCodiQR({
         pedidoId,
@@ -120,7 +126,11 @@ function Carrito() {
             <CheckCircle2 size={56} color="#16a34a" style={{ margin: '0 auto 0.75rem' }} />
             <h2>¡Pago CoDi confirmado!</h2>
             <p>Tu pedido #{pagoConfirmado.pedidoId} ya está listo para recoger.</p>
-
+            {pagoConfirmado.codigoRecoleccion && (
+  <div style={{ background: '#ffffff', padding: 12, display: 'inline-block', borderRadius: 8, marginTop: '0.75rem' }}>
+    <QRCodeSVG value={`BITEBACK-RECOGIDA:${pagoConfirmado.codigoRecoleccion}`} size={160} />
+  </div>
+)}
             <div
               style={{
                 margin: '1.25rem 0',
