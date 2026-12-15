@@ -1,7 +1,9 @@
 import { crearProducto, categoriasAPI, fechaLocal, horario, descuentoActual, fotoComprimida } from "../../services/productosVendedor";
 import { useAuth } from "../../context/AuthContext";
 import { listarEstablecimientos } from "../../services/establecimientos";
-import { useNavigate } from "react-router-dom";
+import AjustesGenerales from "../compartido/AjustesGenerales";
+import BienvenidaPerfil from "../compartido/BienvenidaPerfil";
+import "./PanelAjustesVendedor.css";
 import MapaUbicacion, { validPoint } from "./MapaUbicacion";
 import Ajustes, { loadBusiness } from "./Ajustes";
 import Pedidos from "./Pedidos";
@@ -38,7 +40,7 @@ function StatusBar() {
   );
 }
 
-function Header({ title, onBack, right }) {
+function Header({ title, onBack, right, onMenu }) {
   return (
     <header className="header">
       {onBack ? (
@@ -46,7 +48,7 @@ function Header({ title, onBack, right }) {
           <ArrowLeft size={20} />
         </button>
       ) : (
-        <button className="icon-button" aria-label="Menú">
+        <button type="button" className="icon-button" onClick={onMenu} aria-label="Ajustes generales" aria-haspopup="dialog">
           <Menu size={20} />
         </button>
       )}
@@ -61,31 +63,76 @@ function Header({ title, onBack, right }) {
 }
 
 function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
-  const navigate = useNavigate();
+  const [drawer, setDrawer] = useState("closed");
+  const [drawerPage, setDrawerPage] = useState("");
+  const drawerTrigger = useRef(null);
+
+  function openDrawer(page = "") {
+    drawerTrigger.current = document.activeElement;
+    setDrawerPage(page);
+    setDrawer("open");
+  }
+  const homeRef = useRef(null);
+  const drawerRef = useRef(null);
+  const drawerVisible = drawer !== "closed";
+
+  function closeDrawer() {
+    setDrawer(current => current === "open" ? "closing" : current);
+  }
+
+  useEffect(() => {
+    if (!drawerVisible) return;
+    const background = homeRef.current;
+    const panel = drawerRef.current;
+    const trigger = drawerTrigger.current || background?.querySelector('[aria-label="Ajustes generales"]');
+    if (background) background.inert = true;
+    panel?.focus({ preventScroll: true });
+    return () => {
+      if (background) background.inert = false;
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [drawerVisible]);
+
+  useEffect(() => {
+    if (drawer !== "closing") return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setDrawer("closed"), reduced ? 0 : 300);
+    return () => window.clearTimeout(timer);
+  }, [drawer]);
+
+  function handleDrawerKey(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeDrawer();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const controls = Array.from(drawerRef.current?.querySelectorAll(
+      'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]'
+    ) || []).filter(el => el.getClientRects().length && el.tabIndex >= 0);
+    if (!controls.length) { e.preventDefault(); return; }
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    const active = document.activeElement;
+    if (!controls.includes(active) || (e.shiftKey && active === first) || (!e.shiftKey && active === last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  }
   const [notice, setNotice] = useState("");
   const items = [
     { icon: Package, label: "Mis productos" },
     { icon: ClipboardList, label: "Pedidos y recogidas" },
-    { icon: Settings, label: "Ajustes" },
+    { icon: Settings, label: "Ajustes del vendedor" },
   ];
   return (
     <>
+      <div className="bb-vendor-home-layer" ref={homeRef}>
       <Header
-  title="Inicio"
-  right={
-    <div className="bb-header-actions">
-      <ThemeSwitch />
-      <button
-        type="button"
-        className="icon-button"
-        onClick={() => navigate("/ajustes", { state: { from: "/" } })}
-        aria-label="Ajustes generales"
-      >
-        <Settings size={20} />
-      </button>
-    </div>
-  }
-/>
+        title="Inicio"
+        onMenu={() => openDrawer()}
+        right={<ThemeSwitch />}
+      />
       <main className="home-content">
         <section className="brand">
   <Logo />
@@ -120,7 +167,7 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
                     onProducts();
                   } else if (label === "Pedidos y recogidas") {
                     onOrders();
-                  } else if (label === "Ajustes") {
+                  } else if (label === "Ajustes del vendedor") {
                     onSettings();
                   } else {
                     setNotice(`${label}: sección de demostración`);
@@ -137,7 +184,25 @@ function Home({ onPublish, onProducts, onOrders, onSettings, onBuyer }) {
           </div>
         </section>
         {notice && <p className="notice">{notice}</p>}
+        <BienvenidaPerfil rol="comerciante" onOpen={() => openDrawer("perfil")} />
       </main>
+      </div>
+      {drawerVisible && (
+        <div className={`bb-vendor-drawer-layer${drawer === "closing" ? " is-closing" : ""}`}>
+          <div className="bb-vendor-drawer-backdrop" aria-hidden="true" onClick={closeDrawer} />
+          <aside
+            className="bb-vendor-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ajustes generales"
+            tabIndex={-1}
+            ref={drawerRef}
+            onKeyDown={handleDrawerKey}
+          >
+            <AjustesGenerales onClose={closeDrawer} initialPage={drawerPage} />
+          </aside>
+        </div>
+      )}
     </>
   );
 }

@@ -286,12 +286,12 @@ function CambiarPassword() {
   </form>;
 }
 
-export default function AjustesGenerales() {
+export default function AjustesGenerales({ onClose, initialPage = "" } = {}) {
   const { usuario, rolActivo } = useAuth();
-  return <AjustesCuenta key={`${rolActivo}-${usuario?.id ?? "invitado"}`} />;
+  return <AjustesCuenta key={`${rolActivo}-${usuario?.id ?? "invitado"}`} onClose={onClose} initialPage={initialPage} />;
 }
 
-function AjustesCuenta() {
+function AjustesCuenta({ onClose, initialPage }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { usuario, autenticado, cerrarSesion, rolActivo } = useAuth();
@@ -301,7 +301,7 @@ function AjustesCuenta() {
       ? `biteback-foto-perfil-${accountId}`
       : null;
   const [, refreshPhoto] = useState(0);
-  const [page, setPage] = useState("");
+  const [page, setPage] = useState(() => initialPage === "perfil" ? "perfil" : "");
   const [confirm, setConfirm] = useState(false);
   const [notice, setNotice] = useState("");
   const key = `biteback-preferencias-${usuario?.id ?? usuario?.email ?? "invitado"}`;
@@ -316,9 +316,13 @@ function AjustesCuenta() {
     .flatMap(([, items]) => items)
     .find(([id]) => id === page)?.[1];
   const back = () => {
-    if (page) {
+    if (page === "perfil" && initialPage === "perfil" && onClose) {
+      onClose();
+    } else if (page) {
       setPage("");
       setNotice("");
+    } else if (onClose) {
+      onClose();
     } else navigate(location.state?.from || "/", { replace: true });
   };
   const login = () => navigate("/login", { state: { rol: rolActivo, desde: "/ajustes" } });

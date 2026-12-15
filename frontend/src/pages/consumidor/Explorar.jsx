@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Search, ShoppingBag } from 'lucide-react'
+import { Search, ShoppingCart } from 'lucide-react'
 import Header from '../../components/compartido/Header'
 import TarjetaProducto from '../../components/consumidor/TarjetaProducto'
 import { obtenerProductos } from '../../services/productos'
 import { useCarrito } from '../../context/CarritoContext'
 import './Explorar.css'
+import './ExplorarCarrito.css'
 
 const categorias = [
   { valor: 'todos', nombre: 'Todos' },
@@ -16,9 +18,39 @@ const categorias = [
   { valor: 'bebidas', nombre: 'Bebidas' }
 ]
 
+const normalizar = (txt) => String(txt ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const equivalencias = { panaderia: 'panaderia', 'comida corrida': 'comida', cafeteria: 'bebidas', postres: 'postres', frescos: 'saludable' }
+
 function Explorar() {
   const navigate = useNavigate()
   const { agregarProducto, totalCantidad } = useCarrito()
+
+  const contenidoRef = useRef(null)
+  const flotanteRef = useRef(null)
+  const cantidadAnterior = useRef(totalCantidad)
+  const animacionRef = useRef(null)
+  const [contenedorCarrito, setContenedorCarrito] = useState(null)
+
+  useEffect(() => {
+    setContenedorCarrito(contenidoRef.current?.closest('.comprador-phone') ?? null)
+    return () => animacionRef.current?.cancel()
+  }, [])
+
+  useEffect(() => {
+    const aumento = totalCantidad > cantidadAnterior.current
+    cantidadAnterior.current = totalCantidad
+    if (!aumento || !flotanteRef.current) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    animacionRef.current?.cancel()
+    animacionRef.current = flotanteRef.current.animate?.([
+      { transform: 'scale(1)' },
+      { transform: 'scale(1.12)', offset: 0.42 },
+      { transform: 'scale(1)' }
+    ], { duration: 340, easing: 'ease-in-out' })
+  }, [totalCantidad])
+
+  const abrirCarrito = () => navigate('/carrito')
+  const etiquetaCarrito = `Abrir carrito, ${totalCantidad} productos`
 
   const [productos, setProductos] = useState([])
   const [cargando, setCargando] = useState(true)
@@ -42,12 +74,10 @@ function Explorar() {
   }, [])
 
   const productosFiltrados = productos.filter(producto => {
-    const coincideBusqueda = producto.nombre
-      .toLowerCase()
-      .includes(busqueda.toLowerCase())
+    const coincideBusqueda = normalizar(producto.nombre).includes(normalizar(busqueda))
 
     const coincideCategoria =
-      categoria === 'todos' || ({ 'Panadería':'panaderia', 'Comida corrida':'comida', 'Cafetería':'bebidas', 'Postres':'postres', 'Frescos':'saludable' }[producto.categoria] || producto.categoria) === categoria
+      categoria === 'todos' || (equivalencias[normalizar(producto.categoria)] || normalizar(producto.categoria)) === categoria
 
     return coincideBusqueda && coincideCategoria
   })
@@ -56,7 +86,7 @@ function Explorar() {
     <>
       <Header title="Explorar" />
 
-      <section className="explorar-content">
+      <section ref={contenidoRef} className="explorar-content explorar-con-carrito-flotante">
         <div className="explorar-titulo">
           <div>
             <h2>Rescata algo delicioso</h2>
@@ -65,11 +95,12 @@ function Explorar() {
 
           <button
             className="explorar-carrito"
-            onClick={() => navigate('/carrito')}
-            aria-label="Abrir carrito"
+            type="button"
+            onClick={abrirCarrito}
+            aria-label={etiquetaCarrito}
           >
-            <ShoppingBag size={23} />
-            <span>{totalCantidad}</span>
+            <ShoppingCart size={23} aria-hidden="true" />
+            <span aria-hidden="true">{totalCantidad}</span>
           </button>
         </div>
 
@@ -129,6 +160,23 @@ function Explorar() {
           </>
         )}
       </section>
+
+      {contenedorCarrito && createPortal(
+        <button
+          ref={flotanteRef}
+          type="button"
+          className="bb-explorar-carrito-flotante"
+          onClick={abrirCarrito}
+          aria-label={etiquetaCarrito}
+          title="Abrir carrito"
+        >
+          <ShoppingCart size={26} aria-hidden="true" />
+          <span className="bb-carrito-flotante-contador" aria-hidden="true">
+            {totalCantidad}
+          </span>
+        </button>,
+        contenedorCarrito
+      )}
     </>
   )
 }
