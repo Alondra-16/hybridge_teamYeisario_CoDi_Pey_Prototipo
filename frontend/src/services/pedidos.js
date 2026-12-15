@@ -1,4 +1,5 @@
-const BASE = "http://127.0.0.1:8001/api/pedidos";
+import { API_URL } from "./apiConfig";
+const BASE = API_URL + "/pedidos";
 
 async function request(token, path = "", method = "GET", body) {
   if (!token) {

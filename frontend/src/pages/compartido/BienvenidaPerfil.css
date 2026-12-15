@@ -1,0 +1,82 @@
+.phone .bb-welcome-profile {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  align-self: center;
+  justify-content: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(100%, 290px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 7px 16px 7px 7px;
+  text-align: left;
+  border: 1px solid var(--bb-border, #c9dcc9);
+  border-radius: 32px;
+  background: var(--bb-surface, #f2f7ef);
+  color: var(--bb-text, #18322b);
+  cursor: pointer;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+.phone .bb-welcome-profile:hover {
+  background: var(--bb-selector, #dceee1);
+}
+.phone .bb-welcome-profile:active { transform: scale(.98); }
+.phone .bb-welcome-profile:focus-visible {
+  outline: 2px solid var(--bb-accent, #247d4c);
+  outline-offset: 3px;
+}
+.bb-welcome-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--bb-selector, #dceee1);
+  color: var(--bb-accent, #247d4c);
+}
+.bb-welcome-avatar svg { width: 20px; height: 20px; }
+.bb-welcome-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bb-welcome-avatar img[hidden] { display: none; }
+.bb-welcome-copy {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.bb-welcome-greeting {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--bb-muted, #526b5d);
+  overflow-wrap: anywhere;
+}
+.bb-welcome-copy strong {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.bb-welcome-hint, .bb-welcome-arrow { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .phone .bb-welcome-profile { transition: none; }
+  .phone .bb-welcome-profile:active { transform: none; }
+}
+
+/* Mantiene la tarjeta dentro del flujo de la pantalla. */
+.phone .home-content:has(> .bb-welcome-profile) {
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 28px;
+}

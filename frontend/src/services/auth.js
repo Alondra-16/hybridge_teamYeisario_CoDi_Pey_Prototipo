@@ -1,4 +1,4 @@
-const API_URL = 'http://127.0.0.1:8001/api'
+import { API_URL } from "./apiConfig";
 
 async function solicitudAuth(ruta, datos) {
   const respuesta = await fetch(`${API_URL}/auth/${ruta}`, {

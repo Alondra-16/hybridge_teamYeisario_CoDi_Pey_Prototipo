@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { QRCodeSVG } from 'qrcode.react'
 import ThemeSwitch from '../../components/compartido/ThemeSwitch'
 import Logo from '../../components/compartido/Logo'
 import { useAuth } from '../../context/AuthContext'
-import { obtenerMisPedidos } from '../../services/pedidos'
+import { misPedidos } from '../../services/pedidos'
 
 import {
   ShoppingBasket,
@@ -11,10 +12,12 @@ import {
   Store,
   ChevronRight,
   Menu,
-  Settings,
   Ticket
 } from 'lucide-react'
 
+import AjustesGenerales from "../compartido/AjustesGenerales";
+import BienvenidaPerfil from "../compartido/BienvenidaPerfil";
+import '../vendedor/PanelAjustesVendedor.css'
 import './Home.css'
 
 function Home({ role, setRole }) {
@@ -24,6 +27,63 @@ function Home({ role, setRole }) {
   const autenticado = Boolean(token)
   const [pedidosListos, setPedidosListos] = useState([])
 
+  const [drawer, setDrawer] = useState("closed");
+  const [drawerPage, setDrawerPage] = useState("");
+  const drawerTrigger = useRef(null);
+
+  function openDrawer(page = "") {
+    drawerTrigger.current = document.activeElement;
+    setDrawerPage(page);
+    setDrawer("open");
+  }
+  const homeRef = useRef(null);
+  const drawerRef = useRef(null);
+  const drawerVisible = drawer !== "closed";
+
+  function closeDrawer() {
+    setDrawer(current => current === "open" ? "closing" : current);
+  }
+
+  useEffect(() => {
+    if (!drawerVisible) return;
+    const background = homeRef.current;
+    const panel = drawerRef.current;
+    const trigger = drawerTrigger.current || background?.querySelector('[aria-label="Ajustes generales"]');
+    if (background) background.inert = true;
+    panel?.focus({ preventScroll: true });
+    return () => {
+      if (background) background.inert = false;
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, [drawerVisible]);
+
+  useEffect(() => {
+    if (drawer !== "closing") return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setDrawer("closed"), reduced ? 0 : 300);
+    return () => window.clearTimeout(timer);
+  }, [drawer]);
+
+  function handleDrawerKey(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeDrawer();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const controls = Array.from(drawerRef.current?.querySelectorAll(
+      'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]'
+    ) || []).filter(el => el.getClientRects().length && el.tabIndex >= 0);
+    if (!controls.length) { e.preventDefault(); return; }
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    const active = document.activeElement;
+    if (!controls.includes(active) || (e.shiftKey && active === first) || (!e.shiftKey && active === last)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  }
+
   useEffect(() => {
     if (!autenticado || !token) {
       setPedidosListos([])
@@ -32,12 +92,13 @@ function Home({ role, setRole }) {
 
     let activo = true
     setPedidosListos([])
-    const cargar = () => obtenerMisPedidos(token)
+    const cargar = () => misPedidos(token)
       .then((lista) => {
         if (!activo || !Array.isArray(lista)) return
         setPedidosListos(lista.filter((p) => p.estado === 'pagado'))
       })
       .catch(() => { if (activo) setPedidosListos([]) })
+
     cargar()
     const timer = setInterval(cargar, 10000)
 
@@ -49,29 +110,20 @@ function Home({ role, setRole }) {
 
   return (
     <>
+      <div className="bb-vendor-home-layer" ref={homeRef}>
       <header className="header">
-
-        <button className="icon-button" aria-label="Menú">
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Ajustes generales"
+          aria-haspopup="dialog"
+          aria-expanded={drawerVisible}
+          onClick={() => openDrawer()}
+        >
           <Menu size={20} />
         </button>
-
         <strong>Inicio</strong>
-
-        <div className="bb-header-actions">
-
-          <ThemeSwitch />
-
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Ajustes generales"
-            onClick={() => navigate("/ajustes", { state: { from: "/" } })}
-          >
-            <Settings size={20} />
-          </button>
-
-        </div>
-
+        <ThemeSwitch />
       </header>
 
       <main className="home-content buyer-home">
@@ -116,6 +168,8 @@ function Home({ role, setRole }) {
                   className="menu-row"
                   style={{
                     justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '0.75rem',
                     border: '1px dashed #16a34a',
                     background: 'rgba(22, 163, 74, 0.1)',
                     cursor: 'default'
@@ -129,21 +183,29 @@ function Home({ role, setRole }) {
                       <strong style={{ display: 'block', fontSize: '0.95rem' }}>
                         Pedido #{pedido.id}
                       </strong>
-                      <small style={{ opacity: 0.8 }}>
-                        {pedido.establecimiento || pedido.establecimiento_nombre || 'Muestra este código en tienda'}
+                      <small style={{ display: 'block', opacity: 0.8 }}>
+                        {pedido.establecimiento || pedido.establecimiento_nombre || 'Muestra este QR o código'}
                       </small>
+                      <strong
+                        style={{
+                          fontSize: '1.15rem',
+                          letterSpacing: '0.15em',
+                          color: '#16a34a'
+                        }}
+                      >
+                        {pedido.codigo_recoleccion}
+                      </strong>
                     </div>
                   </div>
 
-                  <strong
-                    style={{
-                      fontSize: '1.2rem',
-                      letterSpacing: '0.15em',
-                      color: '#16a34a'
-                    }}
-                  >
-                    {pedido.codigo_recoleccion}
-                  </strong>
+                  {pedido.codigo_recoleccion && (
+                    <div style={{ background: '#ffffff', padding: '6px', borderRadius: '8px', flexShrink: 0 }}>
+                      <QRCodeSVG
+                        value={`BITEBACK-RECOGIDA:${pedido.codigo_recoleccion}`}
+                        size={76}
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -191,7 +253,25 @@ function Home({ role, setRole }) {
 
         </section>
 
+        <BienvenidaPerfil rol="comprador" onOpen={() => openDrawer("perfil")} />
       </main>
+      </div>
+      {drawerVisible && (
+        <div className={`bb-vendor-drawer-layer${drawer === "closing" ? " is-closing" : ""}`}>
+          <div className="bb-vendor-drawer-backdrop" aria-hidden="true" onClick={closeDrawer} />
+          <aside
+            className="bb-vendor-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ajustes generales"
+            tabIndex={-1}
+            ref={drawerRef}
+            onKeyDown={handleDrawerKey}
+          >
+            <AjustesGenerales onClose={closeDrawer} initialPage={drawerPage} />
+          </aside>
+        </div>
+      )}
     </>
   )
 }

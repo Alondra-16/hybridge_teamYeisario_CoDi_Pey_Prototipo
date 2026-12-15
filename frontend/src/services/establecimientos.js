@@ -1,4 +1,5 @@
-const API_URL = "http://127.0.0.1:8001/api/establecimientos";
+import { API_URL as API_BASE } from "./apiConfig";
+const API_URL = API_BASE + "/establecimientos";
 
 async function solicitud(token, ruta = "", method = "GET", body) {
   if (!token) throw new Error("Inicia sesión como vendedor.");

@@ -1,0 +1,66 @@
+/* Carrito anclado al marco de la pantalla, fuera del área que se desplaza. */
+.comprador-phone {
+  position: relative;
+}
+
+.explorar-content.explorar-con-carrito-flotante {
+  padding-bottom: 116px;
+}
+
+.comprador-phone .bb-explorar-carrito-flotante {
+  position: absolute;
+  right: 20px;
+  bottom: max(50px, calc(env(safe-area-inset-bottom, 0px) + 20px));
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #ffffff20;
+  border-radius: 19px;
+  background: #15803d;
+  color: #fff;
+  box-shadow: 0 6px 18px #102b2250;
+  cursor: pointer;
+  z-index: 40;
+  touch-action: manipulation;
+  transform-origin: center;
+}
+
+.bb-explorar-carrito-flotante:focus-visible,
+.explorar-carrito:focus-visible {
+  outline: 3px solid #79cfa2;
+  outline-offset: 3px;
+}
+
+.bb-carrito-flotante-contador {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #15803d;
+  border-radius: 999px;
+  background: #e8fff0;
+  color: #14532d;
+  font: 700 11px/1 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .phone .explorar-carrito {
+  background: var(--bb-selector, #203a2d);
+  color: var(--bb-accent, #65cf92);
+}
+
+:root[data-theme="dark"] .comprador-phone .bb-explorar-carrito-flotante {
+  background: #237b49;
+  color: #fff;
+  box-shadow: 0 6px 18px #0005;
+}
+
+:root[data-theme="dark"] .bb-carrito-flotante-contador {
+  border-color: #237b49;
+}

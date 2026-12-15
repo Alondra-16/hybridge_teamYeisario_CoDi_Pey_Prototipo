@@ -1,0 +1,53 @@
+/* Panel lateral de ajustes generales: solo en el inicio del vendedor. */
+.bb-vendor-home-layer { display: contents; }
+.bb-vendor-drawer-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 12000;
+  isolation: isolate;
+  overflow: hidden;
+}
+.bb-vendor-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, .42);
+  animation: bb-drawer-fade-in 280ms ease-out both;
+  cursor: pointer;
+}
+.bb-vendor-drawer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(80%, 340px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bb-background, #e3f0e3);
+  color: var(--bb-text, #183b2b);
+  border-radius: 0 22px 22px 0;
+  box-shadow: 10px 0 30px rgba(0, 0, 0, .22);
+  overflow: hidden;
+  animation: bb-drawer-slide-in 280ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.bb-vendor-drawer:focus { outline: none; }
+.bb-vendor-drawer .bb-general { width: 100%; min-width: 0; }
+.bb-vendor-drawer .bb-general-header { padding: 16px 12px; flex: none; }
+.bb-vendor-drawer .bb-general-header h2 { font-size: 16px; }
+.bb-vendor-drawer .bb-general-content { padding: 14px 12px 22px; overscroll-behavior: contain; }
+.bb-vendor-drawer .bb-general-card { overflow-wrap: anywhere; }
+.bb-vendor-drawer .bb-general-list button { padding: 12px 10px; gap: 9px; }
+.bb-vendor-drawer .bb-general-list button svg { flex-shrink: 0; }
+.bb-vendor-drawer .bb-general-overlay { position: absolute; padding: 12px; }
+.bb-vendor-drawer-layer.is-closing .bb-vendor-drawer {
+  animation: bb-drawer-slide-out 280ms cubic-bezier(.4, 0, .8, .2) both;
+}
+.bb-vendor-drawer-layer.is-closing .bb-vendor-drawer-backdrop {
+  animation: bb-drawer-fade-out 280ms ease-in both;
+}
+@keyframes bb-drawer-slide-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes bb-drawer-slide-out { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes bb-drawer-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bb-drawer-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .bb-vendor-drawer-layer .bb-vendor-drawer,
+  .bb-vendor-drawer-layer .bb-vendor-drawer-backdrop { animation-duration: 1ms !important; }
+}

@@ -1,4 +1,5 @@
-const API_BACKEND = 'http://127.0.0.1:8001/api'
+import { API_URL } from "./apiConfig";
+const API_BACKEND = API_URL;
 
 // Los cobros quedan deshabilitados hasta integrar la validacion del pedido
 // en el servidor y verificar los eventos autenticos del proveedor.
