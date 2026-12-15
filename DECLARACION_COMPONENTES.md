@@ -1,7 +1,9 @@
 # Declaración de Componentes Previos y de Terceros
 
 **Equipo:** Unknowns bin
+
 **Proyecto:** BiteBack
+
 **Hackatón:** Pey | Hackatón México 2026
 
 **Fecha:** 15/12/2026
@@ -49,10 +51,10 @@ Para el desarrollo, ejecución y despliegue de la aplicación se emplearon las s
 * **OpenStreetMap (`tile.openstreetmap.org`):** Proveedor de los mapas base (tiles) que cargamos dentro de Leaflet.
 * **Geoapify Geocoding API (`api.geoapify.com`):** Servicio que usamos para convertir direcciones en coordenadas y viceversa dentro de `MapaUbicacion.jsx`.
 * **Google Fonts (`fonts.googleapis.com`):** Tipografías **DM Sans** (`index.css`) e **Inter** (`HomeVendedor.css`).
- * **Canva (y recursos gráficos de prueba):** Lo usamos para diseñar elementos visuales de la interfaz y preparar imágenes de muestra para los productos demo cargados en la plataforma, respetando las licencias de uso de sus elementos.
+* **Canva y Unsplash (`unsplash.com`):** Usamos Canva para diseñar recursos gráficos propios de la interfaz y fotografías libres de derechos de Unsplash para ilustrar los productos de prueba (demo) cargados en la plataforma.
 
 ### Infraestructura y Despliegue
 * **Hospedaje Backend (API principal y microservicio de pagos CoDi):** Microsoft Azure App Service (`*.azurewebsites.net`).
 * **Hospedaje Base de Datos:** Azure Database for PostgreSQL.
-* **Hospedaje Frontend:** Vercel
+* **Hospedaje Frontend:** Vercel.
 * **Control de Versiones:** Git y GitHub.
