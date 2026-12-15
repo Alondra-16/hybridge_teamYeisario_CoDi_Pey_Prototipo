@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 import requests
-from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Header, HTTPException, Request
 
 
 # ---- RUTAS Y VARIABLES DE ENTORNO .ENV ------
@@ -16,11 +16,12 @@ load_dotenv(dotenv_path=CARPETA_DIR / ".env")
 BACKEND_NOTIFY_URL = os.environ.get("BACKEND_NOTIFY_URL", "").strip()  # A dónde avisar cuando se confirme el pago
 API_KEY_PAGOS = os.environ.get("API_KEY_PAGOS", "").strip()  # Token opcional para autorizar la llamada al backend.
 RUTA_NOTIF_PENDIENTES = CARPETA_DIR / "notificaciones_pendientes.json"
-WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip() # Clave secreta para verificar que el webhook lo envió Pey
+WEBHOOK_SECRET = os.environ.get("PEY_WEBHOOK_SECRET", "").strip()  # Clave secreta para verificar que el webhook lo envió Pey
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 
 RUTA_COBROS = CARPETA_DIR / "cobros_qr.json"
 router = APIRouter(tags=["Webhooks"])
+
 
 def guardar_notificacion_pendiente(payload: dict) -> None:
     pendientes = leer_cobros(RUTA_NOTIF_PENDIENTES)
@@ -81,6 +82,7 @@ def notificar_backend_fallo(pedido_id: int | str | None) -> None:
     except requests.RequestException as err:
         print(f"[BACKEND FALLIDO ERROR] No se pudo avisar fallo del pedido {pedido_id}: {err}")
 
+
 def leer_cobros(ruta: Path) -> dict:
     # si cobros_qr.json no existe o está vacío, devuelve {} vacío.
     if not ruta.exists():
@@ -97,12 +99,14 @@ def guardar_cobros(ruta: Path, registros: dict) -> None:
         encoding="utf-8-sig",
     )
 
-#toma el valor de x-pey-signature o webhook-signature y extrae el código final aunque venga con prefijos como v1
+
+# toma el valor de x-pey-signature o webhook-signature y extrae el código final aunque venga con prefijos como v1
 def extraer_firma_hmac(valor_header: str | None) -> str:
     if not valor_header:
         return ""
     limpio = valor_header.strip().removeprefix("sha256=")
     return limpio
+
 
 def firma_valida(raw_body: bytes, firma_recibida: str | None, secreto: str) -> bool:
     firma_limpia = extraer_firma_hmac(firma_recibida)
@@ -194,14 +198,25 @@ async def ejecutar_accion_en_vivo(
     if cambio_en_disco:
         guardar_cobros(RUTA_COBROS, registros)
 
+
 @router.post("/webhooks/pey")
 async def recibir_webhook_pey(
     request: Request,
     background_tasks: BackgroundTasks,
+    payload: dict = Body(
+        default={
+            "event": "codi.qr.payment_received",
+            "data": {
+                "numRef": "1234567",
+                "status": "PAID",
+                "transactionId": "TX-DEMO-001",
+            },
+        }
+    ),
     x_pey_signature: str | None = Header(default=None),
     webhook_signature: str | None = Header(default=None),
 ):
-    #Lee el cuerpo crudo y rechaza cuerpos vacíos (400) o firmas inválidas (401) mientras PEY_WEBHOOK_SECRET este activo.
+    # Lee el cuerpo crudo y rechaza cuerpos vacíos (400) o firmas inválidas mientras PEY_WEBHOOK_SECRET este activo.
     raw_body = await request.body()
 
     if not raw_body.strip():
@@ -209,13 +224,14 @@ async def recibir_webhook_pey(
 
     print("HEADERS PEY:", dict(request.headers))
     firma_header = (
-            x_pey_signature
-            or webhook_signature
-            or request.headers.get("x-signature")
-            or request.headers.get("signature")
+        x_pey_signature
+        or webhook_signature
+        or request.headers.get("x-signature")
+        or request.headers.get("signature")
     )
     if WEBHOOK_SECRET and firma_header and not firma_valida(raw_body, firma_header, WEBHOOK_SECRET):
         print("AVISO FIRMA:", firma_header)
+
     # Devuelve 400 si el cuerpo no es JSON válido
     try:
         evento = json.loads(raw_body.decode("utf-8"))
@@ -272,10 +288,35 @@ async def recibir_webhook_pey(
             meta_wh.get("pedido_id") or meta_wh.get("orderId"),
         )
 
-    return{
+    return {
         "recibido": True,
         "actualizado": bool(claves_actualizadas),
         "cobros_actualizados": claves_actualizadas,
     }
+@router.post("/pagos/simular", tags=["Demo"])
+async def simular_pago_codi(
+    background_tasks: BackgroundTasks,
+    num_ref: str | None = Body(default=None, embed=True),
+    cobro_id: str | None = Body(default=None, embed=True),
+):
+    registros = leer_cobros(RUTA_COBROS)
+    claves_actualizadas = marcar_cobro_pagado(
+        registros,
+        cobro_id=cobro_id,
+        num_ref=num_ref,
+    )
+    if not claves_actualizadas:
+        raise HTTPException(status_code=404, detail="Cobro no encontrado o ya pagado")
 
-#python -m uvicorn main:app --reload
+    guardar_cobros(RUTA_COBROS, registros)
+    background_tasks.add_task(
+        ejecutar_accion_en_vivo,
+        claves_actualizadas,
+        f"TX-DEMO-{num_ref or cobro_id}",
+        None,
+    )
+    return {
+        "recibido": True,
+        "actualizado": True,
+        "cobros_actualizados": claves_actualizadas,
+    }
